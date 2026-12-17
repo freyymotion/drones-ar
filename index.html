@@ -168,7 +168,7 @@ setTimeout(function(){var l=document.getElementById('loading'); if(l) l.remove()
 
 <div id="loading">DOMAR <small style="font-size:22px">frey</small><small>carregando o inferno…</small></div>
 <div id="menu">
-  <h1 class="logo">DOMAR <small>frey · v9.4</small></h1>
+  <h1 class="logo">DOMAR <small>frey · v9.5</small></h1>
   <nav id="doomMenu">
     <div class="panel" id="panelMain">
       <button id="solo" type="button" class="sel">Sobrevivência</button>
@@ -1669,7 +1669,9 @@ function drawWeaponSprite(t){
   let reloadP = -1;
   if (reloading === gi) reloadP = Math.min(1, (t - reloadStart) / Math.max(1, reloadUntil - reloadStart));
   const switchDip = Math.max(0, 1 - (t - switchAt) / 240);
-  const swayX = Math.sin(t/620) * 6, bobY = Math.abs(Math.cos(t/380)) * 5;
+  const runK = moving ? 1 : 0;
+  const swayX = Math.sin(t/620) * 6 + Math.sin(t/150) * 17 * runK;
+  const bobY = Math.abs(Math.cos(t/380)) * 5 + Math.abs(Math.sin(t/150)) * 21 * runK;
   let frame = 0, dip = 0, tilt = 0;
   if (gi === 1 && reloadP >= 0) {
     // escopeta de cano duplo: frames reais de recarga do Freedoom
@@ -1691,7 +1693,7 @@ function drawWeaponSprite(t){
   const y = H - dh + 16 + bobY + switchDip * 150 + dip * 54;
   ctx.save();
   ctx.translate(x + dw/2, y + dh);
-  ctx.rotate(tilt);
+  ctx.rotate(tilt + Math.sin(t/150) * .055 * (typeof moving !== 'undefined' && moving ? 1 : 0));
   ctx.translate(-dw/2, -dh);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(weaponImg, frame * 140, gi * 130, 140, 130, 0, 0, dw, dh);
@@ -2378,8 +2380,8 @@ function draw(){
     }
   }
 
-  if (me.hp > 0 && spriteReady(weaponImg)) drawWeaponSprite(t);
-  else if (me.hp > 0) drawWeaponVector(t);
+  if (me.hp > 0 && t - knifeAt > 520 && spriteReady(weaponImg)) drawWeaponSprite(t);
+  else if (me.hp > 0 && t - knifeAt > 520) drawWeaponVector(t);
   if (t - me.lastHurt < 380) {
     ctx.fillStyle = 'rgba(220,38,38,' + (.34 * (1 - (t - me.lastHurt) / 380)) + ')';
     ctx.fillRect(0, 0, W, H);
@@ -2476,7 +2478,7 @@ function draw(){
     if (age > .7) { explosions.splice(i, 1); continue; }
     const pr = project(ex.x, ex.z, aim, f, horizon);
     if (!pr) continue;
-    const r = f * (1 + age * 7) / pr.fd;
+    const r = Math.min(H * .34, f * (1 + age * 5) / pr.fd);
     const g2 = ctx.createRadialGradient(pr.px, pr.groundY - r * .4, 2, pr.px, pr.groundY - r * .4, r);
     g2.addColorStop(0, 'rgba(255,240,180,' + (.95 - age) + ')');
     g2.addColorStop(.45, 'rgba(249,115,22,' + (.85 - age) + ')');
@@ -2489,24 +2491,26 @@ function draw(){
       ctx.drawImage(boomSprite, fr * 59, 0, 59, 53, pr.px - r, pr.groundY - r * 1.6, r * 2, r * 2 * 53 / 59);
     }
   }
-  // animação da faca
+  // facada: arma some, lâmina corta na diagonal e volta
   {
     const kAge = t - knifeAt;
-    if (kAge < 340 && spriteReady(knifeImg)) {
-      const frame = Math.min(3, Math.floor(kAge / 85));
-      const kw = Math.min(W * .62, 560), kh = kw * 96 / 256;
-      const swing = Math.sin(kAge / 340 * Math.PI);
+    if (kAge < 520 && spriteReady(knifeImg)) {
+      const k = kAge / 520;
+      const ease = k < .35 ? k / .35 : k < .7 ? 1 : 1 - (k - .7) / .3;
+      const frame = Math.min(3, Math.floor(k * 4));
+      const kw = Math.min(W * .78, 680), kh = kw * 96 / 256;
       ctx.save();
-      ctx.translate(W/2 + swing * W * .14, H + 10 - swing * H * .05);
-      ctx.rotate(-.35 + swing * .7);
+      ctx.translate(W * (.72 - ease * .44), H + 30 - ease * H * .34);
+      ctx.rotate(-.9 + ease * 1.55);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(knifeImg, frame * 256, 0, 256, 96, -kw/2, -kh, kw, kh);
       ctx.restore();
-      // risco do corte
-      ctx.strokeStyle = 'rgba(255,255,255,' + (.75 * (1 - kAge / 340)) + ')';
-      ctx.lineWidth = 5; ctx.beginPath();
-      ctx.arc(W/2, H * .58, W * .2, -2.4 + swing * 1.8, -1.7 + swing * 1.8);
-      ctx.stroke();
+      if (k > .25 && k < .8) {
+        ctx.strokeStyle = 'rgba(255,255,255,' + (.9 * Math.sin((k - .25) / .55 * Math.PI)) + ')';
+        ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.beginPath();
+        ctx.arc(W/2, H * .55, W * .26, -2.5 + ease * 2.1, -1.9 + ease * 2.1);
+        ctx.stroke();
+      }
     }
   }
   // bússola com direção dos monstros
