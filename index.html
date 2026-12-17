@@ -146,7 +146,7 @@
 
 <div id="loading">MONSTROS AR<small>carregando o inferno…</small></div>
 <div id="menu">
-  <h1 class="logo">MONSTROS AR <small>v8.24</small></h1>
+  <h1 class="logo">MONSTROS AR <small>v8.25</small></h1>
   <nav id="doomMenu">
     <div class="panel" id="panelMain">
       <button id="solo" type="button" class="sel">Jogar Sozinho</button>
@@ -256,9 +256,37 @@ let perks = { vida:false, tiro:false, recarga:false };
 let maxHp = 100, gameOver = false;
 let best = { wave:0, score:0, kills:0 };
 try { best = JSON.parse(localStorage.getItem('monstros-recorde') || JSON.stringify(best)); } catch(e){}
+// anti-cheat leve: selo de integridade + plausibilidade (pega edição preguiçosa)
+const SEAL_SALT = 'monstros-ar-frey-2026';
+function seal(txt){
+  let h = 2166136261;
+  const str = txt + SEAL_SALT;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
+}
+function sealedSave(key, obj){
+  const txt = JSON.stringify(obj);
+  try { localStorage.setItem(key, txt); localStorage.setItem(key + '-seal', seal(txt)); } catch(e){}
+}
+function sealedLoad(key, fallback){
+  try {
+    const txt = localStorage.getItem(key);
+    if (!txt) return fallback;
+    const savedSeal = localStorage.getItem(key + '-seal');
+    if (!savedSeal) { localStorage.setItem(key + '-seal', seal(txt)); return JSON.parse(txt); } // migração de jogador antigo
+    if (savedSeal !== seal(txt)) { cheaterFlag = true; return fallback; }
+    return JSON.parse(txt);
+  } catch(e){ return fallback; }
+}
+let cheaterFlag = false;
+try { cheaterFlag = localStorage.getItem('monstros-cheater') === '1'; } catch(e){}
+function markCheater(){
+  cheaterFlag = true;
+  try { localStorage.setItem('monstros-cheater', '1'); } catch(e){}
+}
 let meta = { coins:0, unlocks:{}, streak:0, lastDay:'', missions:{} };
-try { meta = Object.assign(meta, JSON.parse(localStorage.getItem('monstros-meta') || '{}')); } catch(e){}
-function saveMeta(){ try { localStorage.setItem('monstros-meta', JSON.stringify(meta)); } catch(e){} }
+meta = Object.assign(meta, sealedLoad('monstros-meta', {}));
+function saveMeta(){ sealedSave('monstros-meta', meta); }
 const todayStr = () => new Date().toISOString().slice(0, 10);
 if (meta.lastDay !== todayStr()) {
   const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
@@ -290,7 +318,7 @@ const UNLOCKS = {
   mira:{ nome:'Mira dourada', preco:200 }
 };
 let ranking = [];
-try { ranking = JSON.parse(localStorage.getItem('monstros-ranking') || '[]'); } catch(e){}
+ranking = sealedLoad('monstros-ranking', []);
 let challenge = null;
 try {
   const d = new URLSearchParams(location.search).get('desafio');
@@ -298,10 +326,13 @@ try {
 } catch(e){}
 function saveRanking(){
   if (score <= 0) return;
+  // pontuação impossível: teto generoso por abate/onda
+  if (score > kills * 220 + wave() * 400 + 2000 || kills > waveState.quota * wave() + 300) markCheater();
+  if (cheaterFlag) { toast = '🚫 Dados adulterados detectados: fora do ranking'; toastUntil = now() + 4000; return; }
   ranking.push({ score, wave:wave(), kills, date:new Date().toLocaleDateString('pt-BR') });
   ranking.sort((a, b) => b.score - a.score);
   ranking = ranking.slice(0, 10);
-  try { localStorage.setItem('monstros-ranking', JSON.stringify(ranking)); } catch(e){}
+  sealedSave('monstros-ranking', ranking);
 }
 function renderRank(){
   const shop = '<p><b>🪙 ' + meta.coins + ' moedas</b> · 🔥 sequência de ' + meta.streak + ' dia(s)</p>' +
@@ -311,6 +342,7 @@ function renderRank(){
       (meta.unlocks[k] || meta.coins < UNLOCKS[k].preco ? ' disabled' : '') + ' style="font-size:15px;padding:6px 12px">' +
       (meta.unlocks[k] ? '✅ ' : '🔓 ') + UNLOCKS[k].nome + ' · ' + UNLOCKS[k].preco + '🪙</button></p>').join('');
   const el = $('rankList');
+  if (cheaterFlag) { el.innerHTML = '<p>🚫 <b>Conta marcada</b>: dados adulterados detectados.</p><p>Ranking e desafio bloqueados neste aparelho.</p>'; return; }
   const medals = ['🥇','🥈','🥉'];
   el.innerHTML = '<p><b>🏆 TEUS MELHORES</b></p>' + (ranking.length
     ? ranking.map((r, i) => '<p>' + (medals[i] || (i + 1) + 'º') + ' <b>' + r.score + ' pts</b> · onda ' + r.wave + ' · ' + r.kills + ' abates · ' + r.date + '</p>').join('')
@@ -318,6 +350,7 @@ function renderRank(){
     shop + (challenge ? '<p>⚔ Desafio recebido: <b>' + challenge.score + ' pts</b> (onda ' + challenge.wave + '). Bate esse!</p>' : '');
 }
 $('shareRecord').onclick = async () => {
+  if (cheaterFlag) { msg('🚫 Desafio bloqueado: dados adulterados.'); return; }
   const link = location.origin + location.pathname + '?desafio=' + best.score + '-' + best.wave + '-' + best.kills;
   const txt = '☠ Fiz ' + best.score + ' pts na onda ' + best.wave + ' do Monstros AR. Bate meu recorde: ' + link;
   try { if (navigator.share) await navigator.share({ text:txt }); else throw 0; }
