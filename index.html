@@ -152,7 +152,7 @@
 
 <div id="loading">MONSTROS AR<small>carregando o inferno…</small></div>
 <div id="menu">
-  <h1 class="logo">MONSTROS AR <small>v8.29</small></h1>
+  <h1 class="logo">MONSTROS AR <small>v8.30</small></h1>
   <nav id="doomMenu">
     <div class="panel" id="panelMain">
       <button id="solo" type="button" class="sel">Sobrevivência</button>
@@ -1417,6 +1417,22 @@ function horrorTick(t){
     } else {
       toast = ['👁 algo te observa…','🕯 a luz falhou','👂 tu ouviu isso?','🌑 ele sabe teu nome'][Math.floor(Math.random() * 4)];
       toastUntil = t + 2600;
+    }
+  }
+  // trilha mais longe e mais lenta conforme o terror aperta
+  {
+    const dread = Math.min(1,
+      (wave() - 1) * .07 +
+      (me.hp < 50 ? (50 - me.hp) / 50 * .45 : 0) +
+      (t < flickerUntil || phantom ? .3 : 0));
+    const rate = 1 - dread * .38;
+    const vol = .55 * (1 - dread * .55);
+    for (const tr of [typeof builtinTrack !== 'undefined' ? builtinTrack : null,
+                      typeof userTrack !== 'undefined' ? userTrack : null]) {
+      if (!tr) continue;
+      tr.preservesPitch = false;
+      tr.playbackRate += (rate - tr.playbackRate) * .03;
+      tr.volume += (vol - tr.volume) * .03;
     }
   }
   if (me.hp > 0 && me.hp < 35 && t > heartbeatAt) {
