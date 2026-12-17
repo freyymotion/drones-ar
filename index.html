@@ -66,7 +66,7 @@
 
 <div id="menu">
   <h1>Drones AR</h1>
-  <p class="sub">Mira no drone e atira. Cria uma sala e passa o código (ou o link) pro amigo entrar.</p>
+  <p class="sub">Mira no drone e atira. Cria uma sala e passa o código (ou o link) pro amigo entrar — vocês se veem mirando no mesmo mundo.</p>
   <button id="host" type="button">Criar sala</button>
   <div class="row">ou entra numa sala</div>
   <input id="code" placeholder="Código de 4 dígitos" inputmode="numeric" autocomplete="off" maxlength="4">
@@ -79,7 +79,7 @@
 <script>
 'use strict';
 /* ============================================================
-   Drones AR v2 — arquivo único, pronto pra substituir o
+   Drones AR v3 — arquivo único, pronto pra substituir o
    index.html do repo (GitHub Pages).
    Anfitrião é autoritativo: drones, HP, pontos e combo vivem
    nele; o convidado só manda o tiro {id, d}. Prefixo de sala
@@ -125,6 +125,10 @@ let dragYaw = 0, dragPitch = 0, dragging = null;
 let flash = 0, hitmarkUntil = 0, hitmarkKill = false;
 let lastStateAt = 0, broadcastTimer = null, connectTimer = null, wakeLock = null;
 let hostAttempts = 0, leaving = false;
+let players = [];              // presença dos outros jogadores (onde miram, arma, tiros)
+let shotSeq = 0, presenceTimer = null;
+const friendSmooth = new Map(); // id -> {y,p,seq,shotAt} interpolado
+let reloadStart = 0, switchAt = 0, recoilAt = -999;
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const now = () => performance.now();
@@ -247,10 +251,25 @@ function applyHit(id, dmg, shooter){
   else feedback(killed);
   if (mode === 'host') broadcast();   // HP/abate chega na hora, sem esperar o ciclo
 }
+function myAim(){
+  if (orient) {
+    const B = basis();
+    return { y: wrap(Math.atan2(B.F[0], B.F[1]) - off),
+             p: Math.asin(Math.max(-1, Math.min(1, B.F[2]))) };
+  }
+  return { y: dragYaw, p: dragPitch };
+}
+function myPresence(){ const a = myAim(); return { y:a.y, p:a.p, g:gi, seq:shotSeq }; }
+function sendPresence(){
+  if (mode === 'guest' && up && up.open) { try { up.send({ pres: myPresence() }); } catch(e){} }
+}
 function stateMsg(){
   return {
     drones: drones.map(q => ({ id:q.id, t:q.t, y:q.y, p:q.p, s:q.s, hp:q.hp, max:q.max })),
-    score, kills, combo
+    score, kills, combo,
+    players: [{ id:'host', name:'Anfitrião', ...myPresence() }].concat(
+      conns.filter(c => c.open && c._pres)
+           .map(c => ({ id: c.peer, name:'Amigo', ...c._pres })))
   };
 }
 function broadcast(){
@@ -260,7 +279,7 @@ function broadcast(){
 
 /* ---------------- entrar / sair do jogo ---------------- */
 function resetRun(){
-  drones = []; targetDrones = []; score = 0; kills = 0;
+  drones = []; targetDrones = []; players = []; friendSmooth.clear(); score = 0; kills = 0;
   combo = 0; comboUntil = 0; nid = 1; status = '';
   ammo = [GUNS[0].mag, GUNS[1].mag]; reloading = -1; gi = 0;
   dragYaw = 0; dragPitch = 0; updateGunBtn();
@@ -285,6 +304,7 @@ function msg(t){ $('msg').textContent = t; }
 function cleanupPeer(){
   clearTimeout(connectTimer); connectTimer = null;
   clearInterval(broadcastTimer); broadcastTimer = null;
+  clearInterval(presenceTimer); presenceTimer = null;
   conns = []; up = null;
   if (peer) { const p = peer; peer = null; try { p.destroy(); } catch(e){} }
 }
@@ -345,7 +365,10 @@ function createRoom(){
       try { c.send(stateMsg()); } catch(e){}
     });
     c.on('data', m => {
-      if (!m || typeof m.id !== 'number') return;
+      if (!m) return;
+      if (m.pres) { c._pres = m.pres; return; }
+      if (m.shot) { c._pres = m.shot; broadcast(); return; }  // tiro (mesmo errando) aparece pros outros
+      if (typeof m.id !== 'number') return;
       applyHit(m.id, m.d === 3 ? 3 : 1, c);   // dano validado no anfitrião
     });
     const drop = () => { conns = conns.filter(x => x !== c); };
@@ -388,6 +411,9 @@ $('join').onclick = async () => {
     up.on('open', () => {
       opened = true; clearTimeout(connectTimer);
       mode = 'guest'; resetRun(); lastStateAt = now(); go();
+      clearInterval(presenceTimer);
+      presenceTimer = setInterval(sendPresence, 100);
+      sendPresence();
     });
     up.on('data', m => {
       if (!m) return;
@@ -395,6 +421,7 @@ $('join').onclick = async () => {
       if (Array.isArray(m.drones)) {
         targetDrones = m.drones;
         score = m.score || 0; kills = m.kills || 0; combo = m.combo || 0;
+        players = Array.isArray(m.players) ? m.players : [];
         lastStateAt = now(); status = '';
       }
     });
@@ -444,10 +471,11 @@ function updateGunBtn(){
 }
 function startReload(){
   if (reloading >= 0 || ammo[gi] === GUNS[gi].mag) return;
-  reloading = gi; reloadUntil = now() + GUNS[gi].reload;
+  reloading = gi; reloadStart = now(); reloadUntil = reloadStart + GUNS[gi].reload;
   sfx.reload(); updateGunBtn();
 }
-$('gun').onclick = () => { gi ^= 1; updateGunBtn(); };
+function switchGun(n){ if (n !== gi) { gi = n; switchAt = now(); updateGunBtn(); } }
+$('gun').onclick = () => switchGun(gi ^ 1);
 $('reload').onclick = startReload;
 $('ctr').onclick = center;
 
@@ -456,10 +484,10 @@ function fire(){
   if (mode === 'menu') return;
   audio();
   const g = GUNS[gi], t = now();
-  if (t - lastShot < g.cd) return;
+  if (t - lastShot < g.cd || t - switchAt < 220) return;
   if (reloading === gi) return;
   if (ammo[gi] <= 0) { sfx.empty(); startReload(); return; }
-  lastShot = t; ammo[gi]--; flash = 1;
+  lastShot = t; ammo[gi]--; flash = 1; recoilAt = t; shotSeq++;
   sfx.shot();
   navigator.vibrate && navigator.vibrate(40);
   updateGunBtn();
@@ -470,6 +498,7 @@ function fire(){
     const ang = Math.acos(Math.min(1, q.z));
     if (ang < bd) { bd = ang; best = q.id; }
   }
+  if (mode === 'guest' && up && up.open) { try { up.send({ shot: myPresence() }); } catch(e){} }
   if (best == null) return;
   if (mode === 'guest') { if (up && up.open) { try { up.send({ id: best, d: g.d }); } catch(e){} } }
   else applyHit(best, g.d, null);
@@ -478,6 +507,9 @@ $('fire').addEventListener('pointerdown', e => { e.preventDefault(); fire(); });
 
 /* ---------------- olhar arrastando (sem sensor) / teclado ---------------- */
 const canvas = $('c'), ctx = canvas.getContext('2d');
+if (!CanvasRenderingContext2D.prototype.roundRect) {  // navegador antigo
+  CanvasRenderingContext2D.prototype.roundRect = function(x,y,w,h){ this.rect(x,y,w,h); return this; };
+}
 canvas.addEventListener('pointerdown', e => { dragging = { x: e.clientX, y: e.clientY }; });
 addEventListener('pointermove', e => {
   if (!dragging || orient || mode === 'menu') return;
@@ -491,8 +523,8 @@ const keys = {};
 addEventListener('keydown', e => {
   keys[e.key.toLowerCase()] = true;
   if (e.key === ' ') { e.preventDefault(); fire(); }
-  if (e.key === '1') { gi = 0; updateGunBtn(); }
-  if (e.key === '2') { gi = 1; updateGunBtn(); }
+  if (e.key === '1') switchGun(0);
+  if (e.key === '2') switchGun(1);
   if (e.key.toLowerCase() === 'r') startReload();
 });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
@@ -530,7 +562,7 @@ function guestStep(dt){
     const k = 1 - Math.exp(-dt * 14);
     r.y = wrap(r.y + wrap(py - r.y) * k);       // wrap: atravessa o ±π sem girar o mundo
     r.p += (t.p - r.p) * k;
-    r.t = t.t || 'normal'; r.hp = t.hp; r.max = t.max || 3;
+    r.t = t.t || 'normal'; r.hp = t.hp; r.max = t.max || 3; r.s = t.s || 0;
   }
   drones = drones.filter(x => seen.has(x.id));
 }
@@ -549,6 +581,258 @@ function updateHud(){
       (mode === 'host' ? ' · amigos: ' + friends : '') + st;
   }
   if (html !== hudCache) { hudCache = html; $('hud').innerHTML = html; }
+}
+
+
+/* ---------------- drone com cara de drone ---------------- */
+function drawDrone(px, py, q, T, t){
+  const r = T.raio, tilt = Math.max(-.35, Math.min(.35, (q.s || 0) * .45));
+  ctx.save(); ctx.translate(px, py); ctx.rotate(tilt);
+  // sombra suave embaixo
+  ctx.fillStyle = 'rgba(2,6,23,.35)';
+  ctx.beginPath(); ctx.ellipse(0, r*1.25, r*1.1, r*.22, 0, 0, 7); ctx.fill();
+  // braços + motores + hélices
+  const hubs = [[-1.25,-.62],[1.25,-.62],[-1.05,.55],[1.05,.55]];
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = Math.max(4, r*.22); ctx.lineCap = 'round';
+  for (const [hx,hy] of hubs) {
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(hx*r, hy*r); ctx.stroke();
+  }
+  hubs.forEach(([hx,hy], i) => {
+    const x = hx*r, y = hy*r, pr = r*.62;
+    ctx.fillStyle = 'rgba(226,232,240,.16)';           // disco borrado da hélice
+    ctx.beginPath(); ctx.ellipse(x, y, pr, pr*.30, 0, 0, 7); ctx.fill();
+    const a = t/9 + i*1.7 + q.id;                       // pá girando
+    ctx.strokeStyle = 'rgba(241,245,249,.85)'; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x - Math.cos(a)*pr, y - Math.sin(a)*pr*.30);
+    ctx.lineTo(x + Math.cos(a)*pr, y + Math.sin(a)*pr*.30);
+    ctx.stroke();
+    ctx.fillStyle = '#0f172a';                          // motor
+    ctx.beginPath(); ctx.arc(x, y, r*.20, 0, 7); ctx.fill();
+    ctx.fillStyle = T.cor;
+    ctx.beginPath(); ctx.arc(x, y, r*.09, 0, 7); ctx.fill();
+  });
+  // perninhas
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = Math.max(3, r*.14);
+  for (const sx of [-1,1]) {
+    ctx.beginPath(); ctx.moveTo(sx*r*.45, r*.45); ctx.lineTo(sx*r*.62, r*1.05); ctx.stroke();
+  }
+  // corpo
+  const grad = ctx.createLinearGradient(0, -r*.7, 0, r*.7);
+  grad.addColorStop(0, '#475569'); grad.addColorStop(.45, '#1e293b'); grad.addColorStop(1, '#0b1120');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.ellipse(0, 0, r*1.02, r*.66, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = T.cor; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.ellipse(0, -r*.08, r*1.02, r*.58, 0, Math.PI*1.08, Math.PI*1.92); ctx.stroke();
+  if (q.t === 'tanque') {                               // blindagem extra
+    ctx.fillStyle = 'rgba(192,132,252,.35)';
+    ctx.beginPath(); ctx.ellipse(0, -r*.34, r*.72, r*.30, 0, 0, 7); ctx.fill();
+  }
+  // câmera/gimbal na frente
+  ctx.fillStyle = '#020617';
+  ctx.beginPath(); ctx.arc(0, r*.30, r*.34, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath(); ctx.arc(0, r*.30, r*.17, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  ctx.beginPath(); ctx.arc(-r*.06, r*.23, r*.05, 0, 7); ctx.fill();
+  // LEDs piscando nas pontas
+  const blink = Math.sin(t/180 + q.id*2) > 0;
+  ctx.fillStyle = blink ? '#f87171' : '#7f1d1d';
+  ctx.beginPath(); ctx.arc(-r*1.25, -r*.62, 3.5, 0, 7); ctx.fill();
+  ctx.fillStyle = blink ? '#14532d' : '#4ade80';
+  ctx.beginPath(); ctx.arc(r*1.25, -r*.62, 3.5, 0, 7); ctx.fill();
+  ctx.restore();
+  // dano: fumaça e faísca
+  if (q.hp < (q.max || 3)) {
+    for (let i = 0; i < 3; i++) {
+      const ph = ((t/650) + i/3 + (q.id % 7)/7) % 1;
+      ctx.fillStyle = 'rgba(100,116,139,' + (.38*(1-ph)) + ')';
+      ctx.beginPath();
+      ctx.arc(px + Math.sin(ph*7 + q.id)*r*.3, py - r*.5 - ph*r*1.5, r*.22 + ph*r*.4, 0, 7);
+      ctx.fill();
+    }
+    if (Math.sin(t/47 + q.id*9) > .86) {
+      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(px - r*.3, py - r*.2); ctx.lineTo(px + r*.1, py - r*.55); ctx.lineTo(px + r*.35, py - r*.3);
+      ctx.stroke();
+    }
+  }
+  // barra de HP
+  const bw = r * 2.2;
+  ctx.fillStyle = 'rgba(2,6,23,.6)'; ctx.fillRect(px - bw/2, py - r - 24, bw, 6);
+  ctx.fillStyle = '#4ade80';
+  ctx.fillRect(px - bw/2, py - r - 24, bw * Math.max(0, q.hp) / (q.max || 3), 6);
+}
+
+/* ---------------- amigo no mundo (onde ele mira) ---------------- */
+function drawFriends(B, f, t, arrows){
+  const myId = mode === 'guest' && peer ? peer.id : 'host';
+  const seen = new Set();
+  const list = mode === 'host'
+    ? conns.filter(c => c.open && c._pres).map(c => ({ id: c.peer, name: 'Amigo', ...c._pres }))
+    : players;
+  for (const pl of list) {
+    if (!pl || pl.id === myId) continue;
+    seen.add(pl.id);
+    let sm = friendSmooth.get(pl.id);
+    if (!sm) { sm = { y: pl.y, p: pl.p, seq: pl.seq || 0, shotAt: -999 }; friendSmooth.set(pl.id, sm); }
+    if ((pl.seq || 0) !== sm.seq) { sm.seq = pl.seq || 0; sm.shotAt = t; }
+    const k = .35;
+    sm.y = wrap(sm.y + wrap(pl.y - sm.y) * k);
+    sm.p += (pl.p - sm.p) * k;
+    const y = sm.y + (orient ? off : 0);
+    const w = [Math.sin(y)*Math.cos(sm.p), Math.cos(y)*Math.cos(sm.p), Math.sin(sm.p)];
+    const D = v => v[0]*w[0] + v[1]*w[1] + v[2]*w[2];
+    const rx = D(B.R), uy = D(B.U), z = D(B.F);
+    const px = z > .2 ? W/2 + f*rx/z : -999, py = z > .2 ? H/2 - f*uy/z : -999;
+    if (!(z > .2 && px > -60 && px < W+60 && py > -60 && py < H+60)) {
+      arrows.push({ dx: rx, dy: -uy, cor: '#38bdf8', label: pl.name });
+      continue;
+    }
+    const ax = px, ay = py + 58;   // bonequinho embaixo do ponto exato da mira dele
+    const shooting = t - sm.shotAt < 200;
+    // linha de mira / rastro do tiro
+    ctx.strokeStyle = shooting ? 'rgba(250,204,21,.95)' : 'rgba(56,189,248,.45)';
+    ctx.lineWidth = shooting ? 3 : 1.5;
+    ctx.setLineDash(shooting ? [] : [5, 6]);
+    ctx.beginPath(); ctx.moveTo(ax + 16, ay - 16); ctx.lineTo(px, py); ctx.stroke();
+    ctx.setLineDash([]);
+    // ponto exato da mira dele
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(px, py, 11, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.arc(px, py, 2.5, 0, 7); ctx.fill();
+    if (shooting) {  // clarão na ponta da arma dele
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath(); ctx.arc(ax + 20, ay - 20, 9, 0, 7); ctx.fill();
+    }
+    // bonequinho: capacete, corpo, arma
+    ctx.fillStyle = 'rgba(2,6,23,.45)';
+    ctx.beginPath(); ctx.ellipse(ax, ay + 34, 24, 6, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#0ea5e9'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(ax - 8, ay + 12); ctx.lineTo(ax - 12, ay + 32); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ax + 8, ay + 12); ctx.lineTo(ax + 13, ay + 32); ctx.stroke();
+    ctx.fillStyle = '#0369a1';
+    ctx.beginPath(); ctx.roundRect(ax - 15, ay - 14, 30, 30, 9); ctx.fill();
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(ax - 15, ay + 2, 30, 5);
+    ctx.fillStyle = '#fcd9b8';
+    ctx.beginPath(); ctx.arc(ax, ay - 26, 12, 0, 7); ctx.fill();
+    ctx.fillStyle = '#0284c7';
+    ctx.beginPath(); ctx.arc(ax, ay - 29, 13, Math.PI, 0); ctx.fill();
+    ctx.fillRect(ax - 13, ay - 30, 26, 4);
+    ctx.strokeStyle = '#111827'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(ax + 8, ay - 8); ctx.lineTo(ax + 20, ay - 20); ctx.stroke();  // arma dele
+    ctx.strokeStyle = '#fcd9b8'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(ax + 12, ay - 2); ctx.lineTo(ax + 18, ay - 16); ctx.stroke();  // braço
+    // nome + arma
+    const label = pl.name + ' · ' + (GUNS[pl.g] ? GUNS[pl.g].n : '');
+    ctx.font = '700 13px system-ui,sans-serif';
+    const tw = ctx.measureText(label).width + 16;
+    ctx.fillStyle = 'rgba(2,6,23,.72)';
+    ctx.beginPath(); ctx.roundRect(ax - tw/2, ay - 66, tw, 22, 11); ctx.fill();
+    ctx.fillStyle = '#e0f2fe'; ctx.textAlign = 'center';
+    ctx.fillText(label, ax, ay - 51);
+    ctx.textAlign = 'left';
+  }
+  for (const id of [...friendSmooth.keys()]) if (!seen.has(id)) friendSmooth.delete(id);
+}
+
+/* ---------------- arma na tela (viewmodel) ---------------- */
+function drawWeapon(t){
+  const g = GUNS[gi];
+  const scale = Math.max(.78, Math.min(1.2, Math.min(W, H) / 400));
+  const swayX = Math.sin(t/620) * 4, swayY = Math.cos(t/480) * 3;
+  const recoil = Math.max(0, 1 - (t - recoilAt) / 190);
+  const switchDip = Math.max(0, 1 - (t - switchAt) / 240);
+  let reloadP = -1;
+  if (reloading === gi) reloadP = Math.min(1, (t - reloadStart) / Math.max(1, reloadUntil - reloadStart));
+  const tilt = reloadP < 0 ? 0 : Math.sin(Math.min(1, reloadP) * Math.PI) * .85;
+  const x0 = W/2 + 64*scale + swayX, y0 = H - 128*scale + swayY + switchDip*90*scale + recoil*16*scale;
+
+  ctx.save();
+  ctx.translate(x0, y0);
+  ctx.rotate(-.10 - recoil*.13 + tilt*.55);
+  ctx.scale(scale, scale);
+
+  const metal = ctx.createLinearGradient(0, -170, 0, 30);
+  metal.addColorStop(0, '#64748b'); metal.addColorStop(.4, '#1f2937'); metal.addColorStop(1, '#030712');
+  const gripC = gi === 0 ? '#7c4a21' : '#5b3a1a';
+
+  if (gi === 0) {
+    // pistola: ferrolho, cano, mira, gatilho, empunhadura
+    ctx.fillStyle = metal;
+    ctx.beginPath(); ctx.roundRect(-17, -150, 34, 92, 7); ctx.fill();
+    ctx.fillStyle = '#0b1120'; ctx.fillRect(-17, -150, 34, 12);
+    ctx.fillStyle = '#e5e7eb'; ctx.fillRect(-2.5, -162, 5, 13);       // mira dianteira
+    ctx.fillStyle = '#111827'; ctx.fillRect(-14, -66, 28, 16);        // armação
+    ctx.strokeStyle = '#111827'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(2, -42, 13, .2, Math.PI*1.15); ctx.stroke();  // guarda-mato
+    const magDrop = reloadP < 0 ? 0 : (reloadP < .45 ? reloadP/.45*46 : reloadP < .65 ? 46 : (1-reloadP)/.35*46);
+    ctx.save(); ctx.translate(0, magDrop);                              // carregador saindo/entrando
+    ctx.fillStyle = '#374151';
+    ctx.beginPath(); ctx.roundRect(-13, -6, 26, 34, 5); ctx.fill();
+    ctx.restore();
+    ctx.save(); ctx.rotate(.16);
+    ctx.fillStyle = gripC;
+    ctx.beginPath(); ctx.roundRect(-15, -52, 31, 62, 9); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-13, -38 + i*13); ctx.lineTo(14, -44 + i*13); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle = '#fcd9b8';                                          // mão
+    ctx.beginPath(); ctx.ellipse(14, -16, 15, 21, .25, 0, 7); ctx.fill();
+    if (flash > .35) drawMuzzle(0, -168);
+  } else {
+    // escopeta: cano longo, tubo, pump que vai e volta na recarga, coronha
+    const pump = reloadP < 0 ? 0 : Math.sin(reloadP * Math.PI * 2) * 16;
+    ctx.fillStyle = metal;
+    ctx.beginPath(); ctx.roundRect(-11, -205, 22, 128, 8); ctx.fill();  // cano
+    ctx.fillStyle = '#0b1120'; ctx.fillRect(-11, -205, 22, 12);
+    ctx.fillStyle = '#e5e7eb'; ctx.fillRect(-2.5, -217, 5, 13);
+    ctx.fillStyle = '#1f2937'; ctx.fillRect(-8, -120, 16, 62);          // tubo do carregador
+    ctx.save(); ctx.translate(0, pump);
+    ctx.fillStyle = gripC;
+    ctx.beginPath(); ctx.roundRect(-17, -118, 34, 44, 10); ctx.fill();  // pump de madeira
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-16, -106 + i*12); ctx.lineTo(16, -106 + i*12); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle = '#111827';
+    ctx.beginPath(); ctx.roundRect(-16, -66, 32, 34, 7); ctx.fill();    // caixa da culatra
+    ctx.save(); ctx.rotate(.34);
+    ctx.fillStyle = gripC;
+    ctx.beginPath(); ctx.roundRect(-14, -38, 30, 72, 10); ctx.fill();   // coronha
+    ctx.restore();
+    ctx.fillStyle = '#fcd9b8';
+    ctx.beginPath(); ctx.ellipse(15, -22, 15, 20, .3, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-18, -92 + pump, 12, 16, -.2, 0, 7); ctx.fill();
+    if (flash > .35) drawMuzzle(0, -223);
+  }
+  ctx.restore();
+
+  if (reloadP >= 0) {
+    ctx.font = '800 15px system-ui,sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(2,6,23,.65)';
+    ctx.beginPath(); ctx.roundRect(W/2 - 86, H - 196, 172, 30, 15); ctx.fill();
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText('RECARREGANDO…', W/2, H - 176);
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(W/2 - 70, H - 162, 140, 5);
+    ctx.fillStyle = '#fbbf24'; ctx.fillRect(W/2 - 70, H - 162, 140 * reloadP, 5);
+    ctx.textAlign = 'left';
+  }
+}
+function drawMuzzle(x, y){
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(253,224,71,.95)';
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI/4, r1 = i % 2 ? 12 : 30;
+    ctx.lineTo(Math.cos(a)*r1, Math.sin(a)*r1);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff7ed';
+  ctx.beginPath(); ctx.arc(0, 0, 9, 0, 7); ctx.fill();
+  ctx.restore();
 }
 
 /* ---------------- desenho ---------------- */
@@ -592,25 +876,12 @@ function draw(){
     const onScreen = z > .2 && px > -50 && px < W+50 && py > -50 && py < H+50;
     if (!onScreen) { arrows.push({ dx: rx, dy: -uy, cor: T.cor }); continue; }
 
-    const r = T.raio;
-    ctx.fillStyle = T.cor + '33';
-    ctx.beginPath(); ctx.arc(px, py, r + 9, 0, 7); ctx.fill();
-    ctx.fillStyle = T.cor;
-    ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill();
-    ctx.strokeStyle = 'rgba(2,6,23,.55)'; ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(px - r - 8, py - r*.55); ctx.lineTo(px + r + 8, py - r*.55);
-    ctx.stroke();
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath(); ctx.arc(px, py, Math.max(7, r*.4), 0, 7); ctx.fill();
-    // barra de HP
-    const bw = r * 2;
-    ctx.fillStyle = 'rgba(2,6,23,.6)'; ctx.fillRect(px - bw/2, py - r - 18, bw, 6);
-    ctx.fillStyle = '#4ade80';
-    ctx.fillRect(px - bw/2, py - r - 18, bw * Math.max(0, q.hp) / (q.max || 3), 6);
+    drawDrone(px, py, q, T, t);
   }
 
-  // setinhas na borda apontando drone fora da tela
+  drawFriends(B, f, t, arrows);
+
+  // setinhas na borda apontando drone/amigo fora da tela
   for (const a of arrows) {
     let ang = Math.atan2(a.dy, a.dx);
     if (Math.abs(a.dx) < .05 && Math.abs(a.dy) < .05) ang = Math.PI; // atrás: vira pra qualquer lado
@@ -622,7 +893,17 @@ function draw(){
     ctx.fillStyle = a.cor;
     ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-9, -9); ctx.lineTo(-9, 9); ctx.closePath(); ctx.fill();
     ctx.restore();
+    if (a.label) {
+      ctx.font = '700 12px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(2,6,23,.72)';
+      const tw = ctx.measureText(a.label).width + 14;
+      ctx.beginPath(); ctx.roundRect(ex - tw/2, ey + 14, tw, 20, 10); ctx.fill();
+      ctx.fillStyle = '#e0f2fe'; ctx.fillText(a.label, ex, ey + 28);
+      ctx.textAlign = 'left';
+    }
   }
+
+  drawWeapon(t);
 
   // mira
   ctx.strokeStyle = flash > .1 ? '#facc15' : '#fff';
