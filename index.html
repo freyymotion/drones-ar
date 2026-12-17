@@ -67,7 +67,7 @@
 <button class="b ingame" id="fire" type="button">FOGO</button>
 
 <div id="menu">
-  <h1>Drones AR <small style="font-size:15px;color:#38bdf8">v4</small></h1>
+  <h1>Drones AR <small style="font-size:15px;color:#38bdf8">v4.1</small></h1>
   <p class="sub">Mira no drone e atira. Cria uma sala e passa o código (ou o link) pro amigo entrar — vocês se veem mirando no mesmo mundo.</p>
   <button id="host" type="button">Criar sala</button>
   <div class="row">ou entra numa sala</div>
@@ -601,7 +601,7 @@ function drawDroneSprite(px, py, q, T, t){
   const r = T.raio;
   const frame = Math.floor(t / 90 + q.id) % 5;
   const row = q.t === 'rapido' ? 1 : q.t === 'tanque' ? 2 : 0;
-  const dw = r * 4.8, dh = dw * 35 / 52;
+  const dw = r * 4.2, dh = dw * 35 / 52;
   ctx.save();
   ctx.translate(px, py);
   ctx.rotate(Math.max(-.3, Math.min(.3, (q.s || 0) * .4)));
@@ -641,8 +641,8 @@ function drawWeaponSprite(t){
   const switchDip = Math.max(0, 1 - (t - switchAt) / 240);
   const swayX = Math.sin(t/620) * 5, swayY = Math.cos(t/480) * 4;
   const dip = reloadP < 0 ? 0 : Math.sin(reloadP * Math.PI);
-  const dw = Math.max(350, Math.min(640, W * 1.08)), dh = dw * 180 / 320;
-  const x = W - dw + 26 + swayX, y = H - dh + 14 + swayY + switchDip * 130 + dip * 46;
+  const dw = Math.max(420, Math.min(680, W * 1.18)), dh = dw * 180 / 320;
+  const x = W * .60 - dw * .72 + swayX, y = H - dh + 8 + swayY + switchDip * 130 + dip * 46;
   ctx.save();
   ctx.translate(x + dw * .78, y + dh);
   ctx.rotate(dip * .30);
