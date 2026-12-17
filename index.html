@@ -10,7 +10,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Metal+Mania&family=Pirata+One&family=Rubik:wght@500;800&display=swap" rel="stylesheet">
 <title>Monstros AR</title>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js">window.addEventListener('load', () => { const l = document.getElementById('loading'); if (l) l.remove(); });
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js">const killLoading = () => { const l = document.getElementById('loading'); if (l) l.remove(); };
+document.addEventListener('DOMContentLoaded', killLoading);
+window.addEventListener('load', killLoading);
+setTimeout(killLoading, 2500);
 </script>
 <style>
   *{box-sizing:border-box}
@@ -152,7 +155,7 @@
 
 <div id="loading">MONSTROS AR<small>carregando o inferno…</small></div>
 <div id="menu">
-  <h1 class="logo">MONSTROS AR <small>v9.0</small></h1>
+  <h1 class="logo">MONSTROS AR <small>v9.0.1</small></h1>
   <nav id="doomMenu">
     <div class="panel" id="panelMain">
       <button id="solo" type="button" class="sel">Sobrevivência</button>
