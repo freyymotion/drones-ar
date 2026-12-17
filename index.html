@@ -79,7 +79,7 @@
   body.playing #reviveBtn{display:none}
   #pauseBtn{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));top:calc(64px + env(safe-area-inset-top,0px));z-index:5;border-radius:999px;padding:10px 14px}
   #pauseOverlay,#tutorial{position:fixed;inset:0;z-index:20;background:rgba(10,2,2,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#fecaca;text-align:center;padding:20px}
-  #pauseOverlay[hidden],#tutorial[hidden]{display:none}
+  #pauseOverlay[hidden],#tutorial[hidden]{display:none !important}
   #pauseOverlay h2,#tutorial h2{font-family:'Metal Mania',sans-serif;color:#c1121f;font-size:44px;margin:0;letter-spacing:.1em}
   #pauseOverlay label{display:flex;flex-direction:column;gap:6px;font-weight:700}
   #resumeBtn,#tutorialOk{background:#c1121f;color:#fff;border:0;padding:14px 34px;font-family:'Pirata One',sans-serif;font-size:24px;clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%)}
@@ -99,7 +99,7 @@
   #gun{right:132px;bottom:calc(96px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));min-width:118px;text-align:left;font-size:14px;padding:10px 14px;min-height:48px}
   #gun small{display:block;color:#93c5fd;font-size:13px;margin-top:2px}
   #reload{right:132px;bottom:calc(36px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));font-size:14px;padding:10px 14px;min-height:44px}
-  #joy{position:fixed;z-index:4;left:26px;bottom:calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:118px;height:118px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.05) 0 58%,rgba(255,255,255,.13) 59% 100%);border:2px solid rgba(255,255,255,.35);touch-action:none;opacity:.55;transition:opacity .15s}
+  #joy{position:fixed;z-index:7;pointer-events:none;left:26px;bottom:calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:118px;height:118px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.05) 0 58%,rgba(255,255,255,.13) 59% 100%);border:2px solid rgba(255,255,255,.35);touch-action:none;opacity:.55;transition:opacity .15s}
   #joyKnob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 38% 32%,rgba(255,255,255,.75),rgba(255,255,255,.28));border:2px solid rgba(255,255,255,.5);transform:translate(-50%,-50%)}
   #boxBtn{left:50%;transform:translateX(-50%);bottom:calc(210px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:#7c2d12;font-weight:800;display:none}
   body.playing #boxBtn.show{display:block}
@@ -142,7 +142,7 @@
 <div id="perks"></div>
 
 <div id="menu">
-  <h1 class="logo">MONSTROS AR <small>v8.20</small></h1>
+  <h1 class="logo">MONSTROS AR <small>v8.20.1</small></h1>
   <nav id="doomMenu">
     <div class="panel" id="panelMain">
       <button id="solo" type="button" class="sel">Jogar Sozinho</button>
@@ -1186,7 +1186,7 @@ const keys = {};
   addEventListener('pointerdown', e => {
     if (mode === 'menu' || joyId !== null) return;
     if (e.clientX > W * .42 || e.clientY < H * .30) return;   // metade esquerda = andar
-    if (e.target !== canvas) return;
+    if (e.target.closest && e.target.closest('button,input,#pauseOverlay,#tutorial,#perks,#topbar')) return;
     joyId = e.pointerId; baseX = e.clientX; baseY = e.clientY;
     place(baseX, baseY); joy.style.opacity = '1'; setKnob(0, 0);
   });
