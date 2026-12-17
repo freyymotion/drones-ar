@@ -146,14 +146,20 @@
 
 <div id="loading">MONSTROS AR<small>carregando o inferno…</small></div>
 <div id="menu">
-  <h1 class="logo">MONSTROS AR <small>v8.25</small></h1>
+  <h1 class="logo">MONSTROS AR <small>v8.26</small></h1>
   <nav id="doomMenu">
     <div class="panel" id="panelMain">
-      <button id="solo" type="button" class="sel">Jogar Sozinho</button>
+      <button id="solo" type="button" class="sel">Sobrevivência</button>
+      <button id="goModes" type="button">🗺 Campanha / Versus</button>
       <button id="goMulti" type="button">Multiplayer</button>
       <button id="goMusic" type="button">Trilha Sonora</button>
       <button id="goCredits" type="button">Créditos</button>
       <button id="goRank" type="button">🏆 Ranking</button>
+    </div>
+    <div class="panel" id="panelModes" hidden>
+      <div class="credits" id="mapList"></div>
+      <button id="versusBtn" type="button">⚔ Versus 1v1 (criar sala)</button>
+      <button type="button" class="back">Voltar</button>
     </div>
     <div class="panel" id="panelMulti" hidden>
       <button id="host" type="button" class="sel">Criar Sala</button>
@@ -251,6 +257,7 @@ let lastWave = 1, bannerUntil = 0, toast = '', toastUntil = 0;
 let drops = [], dropId = 1, bossAnnounced = 0;
 let grenades = 3, projectiles = [], barrelsAlive = null;
 let myKills = 0, friendKills = 0, chatMsg = '', chatUntil = 0, reviveAt = 0;
+let killcam = [], killcamUntil = 0, killcamText = '';
 let powerUntil = { dano:0, instakill:0 };
 let perks = { vida:false, tiro:false, recarga:false };
 let maxHp = 100, gameOver = false;
@@ -316,6 +323,31 @@ const UNLOCKS = {
   vida:{ nome:'Perk de vida grátis', preco:400 },
   granadas:{ nome:'Começar com 6 granadas', preco:250 },
   mira:{ nome:'Mira dourada', preco:200 }
+};
+const MAPS = [
+  { nome:'🔥 Inferno', tint:'rgba(160,30,20,.16)', quota:10 },
+  { nome:'🪦 Cemitério', tint:'rgba(40,80,60,.22)', quota:14 },
+  { nome:'🏰 Castelo Sombrio', tint:'rgba(60,40,120,.22)', quota:18 },
+  { nome:'🌋 Coração de Lava', tint:'rgba(249,115,22,.20)', quota:22 }
+];
+let gameMode = 'sobrevivencia', currentMap = 0;
+meta.maps = meta.maps || 1;
+function renderMaps(){
+  $('mapList').innerHTML = '<p><b>🗺 CAMPANHA</b> — passa de fase pra liberar o próximo mapa</p>' +
+    MAPS.map((m, i) => '<p><button type="button" data-map="' + i + '"' + (i < meta.maps ? '' : ' disabled') +
+      ' style="font-size:17px;padding:8px 14px">' + (i < meta.maps ? m.nome : '🔒 ' + m.nome) +
+      ' · ' + m.quota + ' monstros</button></p>').join('');
+  $('mapList').querySelectorAll('[data-map]').forEach(b => b.onclick = async () => {
+    currentMap = +b.dataset.map; gameMode = 'campanha';
+    await perms(); mode = 'solo'; room = ''; resetRun();
+    waveState.quota = MAPS[currentMap].quota; ensureDrones(); go();
+    toast = MAPS[currentMap].nome + ' — mata ' + MAPS[currentMap].quota + '!'; toastUntil = now() + 3500;
+  });
+}
+$('versusBtn').onclick = async () => {
+  gameMode = 'versus';
+  if (typeof Peer === 'undefined') return msg('Multiplayer não carregou.');
+  setBusy(true); msg('Criando sala versus…'); await perms(); hostAttempts = 0; createRoom();
 };
 let ranking = [];
 ranking = sealedLoad('monstros-ranking', []);
@@ -458,7 +490,7 @@ document.querySelectorAll('.trackBtn').forEach(b => {
   };
 });
 function showPanel(id){
-  ['panelMain','panelMulti','panelMusic','panelCredits','panelRank'].forEach(x => { $(x).hidden = x !== id; });
+  ['panelMain','panelMulti','panelMusic','panelCredits','panelRank','panelModes'].forEach(x => { $(x).hidden = x !== id; });
   const first = document.querySelector('#' + id + ' button');
   document.querySelectorAll('#doomMenu button').forEach(x => x.classList.remove('sel'));
   if (first) first.classList.add('sel');
@@ -466,6 +498,7 @@ function showPanel(id){
 $('goMulti').onclick = () => showPanel('panelMulti');
 $('goMusic').onclick = () => showPanel('panelMusic');
 $('goCredits').onclick = () => showPanel('panelCredits');
+$('goModes').onclick = () => { renderMaps(); showPanel('panelModes'); };
 $('goRank').onclick = () => { renderRank(); showPanel('panelRank'); };
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-unlock]');
@@ -606,6 +639,7 @@ function spawn(){
   };
 }
 function ensureDrones(){
+  if (gameMode === 'versus') return;
   if (waveState.interUntil) return;                       // respiro: não nasce mais
   const cap = Math.min(3 + wave(), 12);                    // quantos vivos ao mesmo tempo
   const remaining = waveState.quota - waveState.killed;    // quantos ainda faltam na onda
@@ -667,6 +701,12 @@ function stepSim(dt, t){
   if (wave() >= 5 && me.hp > 0 && Math.hypot(me.x, me.z) > 33 && t - (me.lavaAt || 0) > 700) {
     me.lavaAt = t; hurtPlayer({ x:me.x, z:me.z }, 6, t);
     toast = '🌋 Sai da lava!'; toastUntil = t + 1200;
+  }
+  if (gameMode === 'campanha' && waveState.killed >= waveState.quota && drones.length === 0) {
+    if (currentMap + 1 < MAPS.length && meta.maps < currentMap + 2) { meta.maps = currentMap + 2; saveMeta(); }
+    meta.coins += 100; saveMeta();
+    toast = '🏆 FASE COMPLETA! +100🪙' + (currentMap + 1 < MAPS.length ? ' Novo mapa liberado!' : ' Tu zerou a campanha!');
+    toastUntil = t + 6000; gameMode = 'sobrevivencia'; waveState.interUntil = t + 30000;
   }
   if (!waveState.interUntil && waveState.killed >= waveState.quota && drones.length === 0) {
     waveState.interUntil = t + 30000;          // matou todos: 30s de respiro
@@ -914,6 +954,7 @@ function stateMsg(){
     score, kills, combo, myKills, friendKills,
     box: { x:+box.x.toFixed(2), z:+box.z.toFixed(2), until:box.until, animUntil:box.animUntil, result:box.result },
     wave: waveState,
+    gameMode, currentMap,
     drops: drops.map(d => ({ id:d.id, kind:d.kind, x:+d.x.toFixed(2), z:+d.z.toFixed(2) })),
     players: [{ id:'host', name:'Anfitrião', hp:Math.round(me.hp), ...myPresence() }].concat(
       conns.filter(c => c.open && c._pres)
@@ -1031,6 +1072,11 @@ function createRoom(){
         broadcast(); return;
       }
       if (Array.isArray(m.boom)) { explode(m.boom[0], m.boom[1], 6.5, 9); return; }
+      if (typeof m.pvp === 'number') {
+        me.hp = Math.max(0, me.hp - m.pvp); me.lastHurt = now(); shake = Math.min(16, shake + 8);
+        if (me.hp <= 0) { friendKills++; me.deadUntil = now() + 4000; killcamUntil = now() + 4000; killcamText = m.head ? '🎯 HEADSHOT do amigo!' : '☠ O amigo te pegou'; }
+        broadcast(); return;
+      }
       if (typeof m.drop === 'number') { drops = drops.filter(d => d.id !== m.drop); broadcast(); return; }
       if (m.chat) { showChat('Amigo: ' + m.chat); return; }
       if (m.revive && c._pres) { tryRevive(c._pres.x || 0, c._pres.z || 0); return; }
@@ -1083,7 +1129,7 @@ $('join').onclick = async () => {
     });
     up.on('data', m => {
       if (!m) return;
-      if (m.ev === 'hurt') { me.lastHurt = now(); shake = Math.min(16, shake + 8); navigator.vibrate && navigator.vibrate(120); return; }
+      if (m.ev === 'hurt') { me.lastHurt = now(); shake = Math.min(16, shake + 8); navigator.vibrate && navigator.vibrate(120); if (gameMode === 'versus') { me.hp = Math.max(0, me.hp - (m.head ? 100 : 34)); if (me.hp <= 0) { killcamUntil = now() + 4000; killcamText = m.head ? '🎯 HEADSHOT do anfitrião!' : '☠ O anfitrião te pegou'; } } return; }
       if (m.ev === 'urso') { urso(); return; }
       if (m.ev === 'gun') { grantGun(m.g); return; }
       if (m.ev === 'perk') { applyPerk(m.perk); return; }
@@ -1095,6 +1141,8 @@ $('join').onclick = async () => {
         score = m.score || 0; kills = m.kills || 0; combo = m.combo || 0;
       myKills = m.friendKills || 0; friendKills = m.myKills || 0;
       if (Array.isArray(m.drops)) drops = m.drops;
+      if (m.gameMode) gameMode = m.gameMode;
+      if (typeof m.currentMap === 'number') currentMap = m.currentMap;
         players = Array.isArray(m.players) ? m.players : [];
         if (m.box) box = m.box;
         if (m.wave) waveState = m.wave;
@@ -1195,6 +1243,32 @@ function fire(){
       else explode(ob.x, ob.z, 7, 12);
       return;
     }
+  }
+  if (gameMode === 'versus') {
+    for (const pl of players) {
+      if (pl.id === 'host' && mode === 'host') continue;
+      const dx = pl.x - me.x, dz = pl.z - me.z;
+      const fd = dx * Math.sin(dragYaw) + dz * Math.cos(dragYaw);
+      const rd = dx * Math.cos(dragYaw) - dz * Math.sin(dragYaw);
+      if (fd < 1) continue;
+      const ang = Math.abs(Math.atan2(rd, fd));
+      if (ang < g.r + .05) {
+        const head = Math.abs(dragPitch - Math.atan2(.45, fd)) < .09;
+        const dmg = head ? 100 : 34;
+        if (head) { toast = '🎯 HEADSHOT!'; toastUntil = now() + 2000; }
+        if (mode === 'guest') { if (up && up.open) try { up.send({ pvp:dmg, head }); } catch(e){} }
+        else {
+          for (const c of conns) if (c.open) {
+            c._hp = Math.max(0, (c._hp == null ? 100 : c._hp) - dmg);
+            try { c.send({ ev:'hurt', head }); } catch(e){}
+            if (c._hp <= 0) { myKills++; c._deadUntil = now() + 4000; toast = '☠ Tu venceu o round!'; toastUntil = now() + 3000; }
+          }
+          broadcast();
+        }
+        return;
+      }
+    }
+    return;
   }
   if (best == null) return;
   if (mode === 'guest') { if (up && up.open) { try { up.send({ id: best, d: g.d }); } catch(e){} } }
@@ -2006,6 +2080,8 @@ function draw(){
   if (paused && mode !== 'guest') return;
   keyLook(dt);
   stepLocal(dt);
+  killcam.push({ t, x:me.x, z:me.z, y:dragYaw });
+  while (killcam.length && t - killcam[0].t > 3000) killcam.shift();
   ambientGrowls(t);
   if (mode === 'host' || mode === 'solo') stepSim(dt, t);
   else if (mode === 'guest') { guestStep(dt); guestCollectDrops(); }
@@ -2024,6 +2100,7 @@ function draw(){
   // clima do inferno: sangue no chão, névoa, lua, raios, lava
   {
     const wv = wave();
+    ctx.fillStyle = MAPS[currentMap].tint; ctx.fillRect(0, 0, W, H);
     const bloodA = Math.min(.5, .05 + wv * .055);
     const bg = ctx.createLinearGradient(0, horizon, 0, H);
     bg.addColorStop(0, 'rgba(120,10,10,0)');
@@ -2241,6 +2318,24 @@ function draw(){
       ctx.font = "20px 'Pirata One',sans-serif"; ctx.textAlign = 'center'; ctx.fillStyle = '#fca5a5';
       ctx.fillText('☠ CHEFÃO ☠', W/2, 104); ctx.textAlign = 'left';
     }
+  }
+  if (t < killcamUntil) {
+    ctx.fillStyle = 'rgba(10,2,2,.78)'; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.font = "40px 'Metal Mania',sans-serif"; ctx.fillStyle = '#c1121f';
+    ctx.fillText('📹 KILLCAM', W/2, H * .3);
+    ctx.font = '800 24px Rubik,sans-serif'; ctx.fillStyle = '#fecaca';
+    ctx.fillText(killcamText, W/2, H * .3 + 44);
+    // rastro dos últimos 3 segundos
+    ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 3; ctx.beginPath();
+    killcam.forEach((k, i) => {
+      const px4 = W/2 + k.x * 6, py4 = H * .62 + k.z * 6;
+      i ? ctx.lineTo(px4, py4) : ctx.moveTo(px4, py4);
+    });
+    ctx.stroke();
+    ctx.font = '600 16px Rubik,sans-serif'; ctx.fillStyle = '#94a3b8';
+    ctx.fillText('teu rastro nos últimos 3 segundos · renascendo…', W/2, H * .62 + 90);
+    ctx.textAlign = 'left';
   }
   if (gameOver) {
     ctx.fillStyle = 'rgba(10,2,2,.82)'; ctx.fillRect(0, 0, W, H);
