@@ -1,75 +1,655 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Drones AR</title>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Drones AR</title>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
-body{margin:0;background:#000;color:#fff;font-family:system-ui;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
-video,canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
-#menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:30px;background:#0b1020;z-index:2}
-button,input{font-size:18px;padding:15px;border-radius:14px;border:0;background:#2563eb;color:#fff}
-input{background:#1e293b;text-align:center}
-#hud{position:fixed;top:12px;left:12px;right:12px;text-align:center}
-.b{position:fixed;bottom:34px}#fire{right:20px;background:#dc2626;padding:28px}#gun{left:20px}#ctr{left:50%;transform:translateX(-50%);bottom:120px;font-size:13px;padding:9px;background:#0008}
-</style></head><body>
-<video id="v" playsinline muted></video><canvas id="c"></canvas>
-<div id="hud"></div>
-<button class="b" id="fire">FOGO</button><button class="b" id="gun">Pistola</button><button class="b" id="ctr">Centralizar</button>
-<div id="menu"><h1>Drones AR</h1><button id="host">Criar sala</button><input id="code" placeholder="Código" inputmode="numeric" maxlength="4"><button id="join">Entrar</button><p id="msg"></p></div>
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:#05070f;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+  video,canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+  canvas{z-index:1}
+  video{z-index:0}
+  button,input{font:inherit}
+  button{cursor:pointer}
+  button:disabled{opacity:.55;cursor:default}
+
+  /* ---------- menu ---------- */
+  #menu{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:30px;background:#0b1020;overflow-y:auto}
+  #menu h1{margin:0 0 2px;font-size:40px;letter-spacing:.5px}
+  #menu .sub{margin:0 0 8px;color:#94a3b8;font-size:15px;line-height:1.45}
+  #menu button,#menu input{font-size:18px;padding:15px;border-radius:14px;border:0;background:#2563eb;color:#fff;min-height:54px;width:100%}
+  #menu input{background:#1e293b;text-align:center;letter-spacing:6px;font-weight:700}
+  #menu input::placeholder{letter-spacing:normal;font-weight:400;color:#64748b}
+  #menu #solo{background:#164e63}
+  #menu .row{display:flex;align-items:center;gap:12px;color:#475569;font-size:13px}
+  #menu .row::before,#menu .row::after{content:"";flex:1;height:1px;background:#1e293b}
+  #msg{margin:2px 0 0;min-height:44px;color:#fbbf24;font-size:15px;line-height:1.45}
+  #menu .dica{margin:0;color:#64748b;font-size:13px;line-height:1.5}
+  @media (min-width:640px){#menu{align-items:center}#menu>*,#menu button,#menu input{width:min(420px,100%)}}
+
+  /* ---------- HUD / controles do jogo ---------- */
+  .ingame{display:none}
+  body.playing .ingame{display:block}
+  body.playing #topbar{display:flex}
+  #topbar{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:10px;right:10px;z-index:4;display:none;align-items:flex-start;gap:8px;pointer-events:none}
+  #topbar button{pointer-events:auto;min-height:40px;padding:8px 14px;border-radius:999px;border:0;background:rgba(2,6,23,.72);color:#fff;font-size:14px}
+  #hud{flex:1;text-align:center;background:rgba(2,6,23,.55);border-radius:14px;padding:8px 10px;font-size:15px;line-height:1.35;min-height:40px}
+  #hud b{font-size:17px}
+  #hud .combo{color:#facc15;font-weight:800}
+  .b{position:fixed;z-index:4;border:0;color:#fff;border-radius:16px;background:rgba(30,41,59,.85);font-size:16px;padding:14px 16px;min-height:52px}
+  #fire{right:18px;bottom:calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:96px;height:96px;border-radius:50%;background:#dc2626;font-weight:800;font-size:18px;padding:0}
+  #fire:active{background:#ef4444}
+  #gun{left:18px;bottom:calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));min-width:132px;text-align:left}
+  #gun small{display:block;color:#93c5fd;font-size:13px;margin-top:2px}
+  #reload{left:18px;bottom:calc(102px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));font-size:14px;padding:10px 14px;min-height:44px}
+  #ctr{left:50%;transform:translateX(-50%);bottom:calc(140px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));font-size:13px;padding:9px 14px;min-height:40px;background:rgba(0,0,0,.5)}
+</style>
+</head>
+<body>
+<video id="v" playsinline muted></video>
+<canvas id="c"></canvas>
+
+<div id="topbar">
+  <button id="leave" type="button">Sair</button>
+  <div id="hud"></div>
+  <button id="copy" type="button">Copiar link</button>
+</div>
+<button class="b ingame" id="reload" type="button">Recarregar</button>
+<button class="b ingame" id="gun" type="button">Pistola<small>12 balas</small></button>
+<button class="b ingame" id="ctr" type="button">Centralizar</button>
+<button class="b ingame" id="fire" type="button">FOGO</button>
+
+<div id="menu">
+  <h1>Drones AR</h1>
+  <p class="sub">Mira no drone e atira. Cria uma sala e passa o código (ou o link) pro amigo entrar.</p>
+  <button id="host" type="button">Criar sala</button>
+  <div class="row">ou entra numa sala</div>
+  <input id="code" placeholder="Código de 4 dígitos" inputmode="numeric" autocomplete="off" maxlength="4">
+  <button id="join" type="button">Entrar</button>
+  <button id="solo" type="button">Jogar sozinho</button>
+  <p id="msg" aria-live="polite"></p>
+  <p class="dica">Sem câmera ou sem sensor de movimento o jogo roda do mesmo jeito: é só arrastar o dedo na tela pra olhar em volta. Pra jogar junto, o anfitrião precisa deixar o jogo aberto na tela.</p>
+</div>
+
 <script>
-const $=i=>document.getElementById(i),P='freydrone-v1-';
-const G=[{n:'Pistola',d:1,cd:250,r:.07},{n:'Escopeta',d:3,cd:900,r:.15}];
-let gi=0,last=0,drones=[],score=0,conns=[],host=false,up=null,o=null,off=0,room='',nid=1,flash=0,status='';
-async function perms(){
- if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission){if(await DeviceOrientationEvent.requestPermission()!='granted')throw Error('Libera o sensor de movimento')}
- const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});$('v').srcObject=s;await $('v').play();
- addEventListener('deviceorientation',e=>{if(e.alpha!=null)o=e});
+'use strict';
+/* ============================================================
+   Drones AR v2 — arquivo único, pronto pra substituir o
+   index.html do repo (GitHub Pages).
+   Anfitrião é autoritativo: drones, HP, pontos e combo vivem
+   nele; o convidado só manda o tiro {id, d}. Prefixo de sala
+   igual ao da v1 ('freydrone-v1-'), então v1 e v2 se enxergam.
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const PREFIX = 'freydrone-v1-';
+const BASE_URL = 'https://freyymotion.github.io/drones-ar/'; // link de convite
+const CONNECT_TIMEOUT = 12000;
+
+/* ICE: STUN resolve a maioria dos Wi-Fi. Pra conectar entre redes
+   diferentes (um no 4G/5G, por exemplo, onde o NAT costuma barrar),
+   preenche um servidor TURN aqui — tem plano gratuito no Metered
+   (metered.ca) e no ExpressTURN. É só descomentar e trocar os
+   valores pelos da tua conta:
+     { urls: 'turn:SEU_SERVIDOR:3478', username: 'USUARIO', credential: 'SENHA' },
+*/
+const ICE = { iceServers: [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' }
+  // { urls: 'turn:SEU_SERVIDOR:3478', username: 'USUARIO', credential: 'SENHA' }
+]};
+
+const GUNS = [
+  { n:'Pistola',  d:1, cd:250, r:.07, mag:12, reload:900 },
+  { n:'Escopeta', d:3, cd:900, r:.15, mag:6,  reload:1400 }
+];
+const TYPES = {
+  normal: { hp:3, cor:'#22d3ee', raio:28, pts:10, vel:.40 },
+  rapido: { hp:2, cor:'#fb923c', raio:20, pts:20, vel:1.05 },
+  tanque: { hp:7, cor:'#c084fc', raio:40, pts:40, vel:.22 }
+};
+
+let mode = 'menu';            // menu | host | guest | solo
+let peer = null, up = null, conns = [], room = '', status = '';
+let drones = [];              // host/solo: autoritativo · guest: posição interpolada
+let targetDrones = [];        // guest: último estado recebido do anfitrião
+let score = 0, kills = 0, combo = 0, comboUntil = 0, nid = 1;
+let gi = 0, ammo = [GUNS[0].mag, GUNS[1].mag], lastShot = 0;
+let reloading = -1, reloadUntil = 0;
+let orient = null, off = 0;   // sensor + deslocamento do "Centralizar"
+let dragYaw = 0, dragPitch = 0, dragging = null;
+let flash = 0, hitmarkUntil = 0, hitmarkKill = false;
+let lastStateAt = 0, broadcastTimer = null, connectTimer = null, wakeLock = null;
+let hostAttempts = 0, leaving = false;
+
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const now = () => performance.now();
+
+/* ---------------- som (WebAudio, sem arquivo) ---------------- */
+let AC = null;
+function audio(){
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} }
+  if (AC && AC.state === 'suspended') AC.resume();
 }
+function tone(f0, f1, dur, type, vol, delay){
+  if (!AC) return;
+  const t = AC.currentTime + (delay || 0);
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(g).connect(AC.destination);
+  o.start(t); o.stop(t + dur + .02);
+}
+const sfx = {
+  shot:   () => gi === 0 ? tone(720, 160, .09, 'square', .12) : tone(320, 55, .20, 'sawtooth', .20),
+  empty:  () => tone(180, 120, .06, 'square', .08),
+  reload: () => { tone(440, 440, .05, 'square', .07); tone(660, 660, .05, 'square', .07, .12); },
+  hit:    () => tone(990, 990, .06, 'sine', .14),
+  kill:   () => { tone(660, 660, .09, 'sine', .16); tone(1180, 1180, .14, 'sine', .16, .08); }
+};
+
+/* ---------------- permissões (nunca bloqueiam) ---------------- */
+async function perms(){
+  audio();
+  // Sensor: pede permissão se o navegador exigir (iOS). Negou = arrasta o dedo.
+  try {
+    if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) {
+      await DeviceOrientationEvent.requestPermission();
+    }
+  } catch(e){ /* segue sem sensor */ }
+  addEventListener('deviceorientation', e => { if (e.alpha != null) orient = e; });
+  // Câmera: tenta em segundo plano, sem segurar a conexão.
+  // Negada/sem HTTPS = fundo escuro e joga igual.
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+      .then(s => { $('v').srcObject = s; return $('v').play(); })
+      .catch(() => { /* sem câmera, fundo desenhado no canvas */ });
+  }
+}
+const hasCamera = () => !!($('v').srcObject && $('v').readyState >= 2);
+
+/* ---------------- projeção (matemática do original) ---------------- */
 function basis(){
- if(!o)return null;const k=Math.PI/180,a=o.alpha*k,b=o.beta*k,g=o.gamma*k,C=Math.cos,S=Math.sin;
- let R=[C(a)*C(g)-S(a)*S(b)*S(g),S(a)*C(g)+C(a)*S(b)*S(g),-C(b)*S(g)],
- U=[-S(a)*C(b),C(a)*C(b),S(b)],
- F=[-(C(a)*S(g)+S(a)*S(b)*C(g)),-(S(a)*S(g)-C(a)*S(b)*C(g)),-C(b)*C(g)];
- return{R,U,F}}
-function center(){const B=basis();if(B)off=Math.atan2(B.F[0],B.F[1])}
-function spawn(){return{id:nid++,y:Math.random()*6.28,p:Math.random()*.8-.2,s:(Math.random()-.5)*.8,hp:3}}
-function hit(id,d){const x=drones.find(q=>q.id==id);if(!x)return;x.hp-=d;if(x.hp<=0){drones.splice(drones.indexOf(x),1);score++}}
-function go(){$('menu').style.display='none';setTimeout(center,800)}
-$('host').onclick=async()=>{try{await perms()}catch(e){return $('msg').textContent=e.message}
- room=String(1000+Math.random()*9000|0);$('msg').textContent='Criando...';
- const p=new Peer(P+room);
- p.on('error',e=>{$('msg').textContent='Erro: '+e.type});
- p.on('open',()=>{host=true;go();
-  let t0=Date.now();setInterval(()=>{const n=Date.now(),dt=(n-t0)/1000;t0=n;
-   while(drones.length<5)drones.push(spawn());
-   drones.forEach(q=>q.y+=q.s*dt);
-   conns.forEach(c=>c.open&&c.send({drones,score}))},60)});
- p.on('connection',c=>{conns.push(c);
-  c.on('data',m=>hit(m.id,m.d==3?3:1));
-  c.on('close',()=>conns=conns.filter(x=>x!=c))});
+  if (orient) {
+    const k = Math.PI/180, a = orient.alpha*k, b = orient.beta*k, g = orient.gamma*k;
+    const C = Math.cos, S = Math.sin;
+    return {
+      R: [C(a)*C(g)-S(a)*S(b)*S(g), S(a)*C(g)+C(a)*S(b)*S(g), -C(b)*S(g)],
+      U: [-S(a)*C(b), C(a)*C(b), S(b)],
+      F: [-(C(a)*S(g)+S(a)*S(b)*C(g)), -(S(a)*S(g)-C(a)*S(b)*C(g)), -C(b)*C(g)]
+    };
+  }
+  // Sem sensor: olhar arrastando o dedo (ou WASD/setas no PC).
+  const cy = Math.cos(dragYaw), sy = Math.sin(dragYaw);
+  const cp = Math.cos(dragPitch), sp = Math.sin(dragPitch);
+  const F = [sy*cp, cy*cp, sp], R = [cy, -sy, 0];
+  const U = [R[1]*F[2]-R[2]*F[1], R[2]*F[0]-R[0]*F[2], R[0]*F[1]-R[1]*F[0]];
+  return { R, U, F };
+}
+function center(){
+  if (orient) {
+    const B = basis();
+    off = Math.atan2(B.F[0], B.F[1]);
+  } else { dragYaw = 0; dragPitch = 0; }
+}
+
+/* ---------------- drones / regras (anfitrião e solo) ---------------- */
+function spawn(){
+  const roll = Math.random();
+  const t = roll < .60 ? 'normal' : roll < .85 ? 'rapido' : 'tanque';
+  const T = TYPES[t];
+  return {
+    id: nid++, t, hp: T.hp, max: T.hp,
+    y: Math.random()*Math.PI*2 - Math.PI,
+    p: Math.random()*.8 - .2, p0: 0, ph: Math.random()*6.28,
+    s: (Math.random() < .5 ? -1 : 1) * T.vel * (.7 + Math.random()*.6)
+  };
+}
+function ensureDrones(){
+  while (drones.length < 5) { const d = spawn(); d.p0 = d.p; drones.push(d); }
+}
+function stepSim(dt, t){
+  ensureDrones();
+  for (const q of drones) {
+    q.y = wrap(q.y + q.s*dt);
+    q.p = q.p0 + Math.sin(t/700 + q.ph) * .05;
+  }
+  if (combo && now() > comboUntil) combo = 0;
+}
+function feedback(killed){
+  hitmarkUntil = now() + 220; hitmarkKill = killed;
+  if (killed) { sfx.kill(); navigator.vibrate && navigator.vibrate(70); }
+  else sfx.hit();
+}
+/* Aplica dano validado. shooter = conexão do convidado que atirou,
+   ou null quando foi o próprio anfitrião/solo. */
+function applyHit(id, dmg, shooter){
+  const q = drones.find(x => x.id === id);
+  if (!q) return;
+  q.hp -= dmg;
+  let killed = false;
+  if (q.hp <= 0) {
+    killed = true;
+    drones.splice(drones.indexOf(q), 1);
+    kills++;
+    combo = now() <= comboUntil ? Math.min(combo + 1, 5) : 1;
+    comboUntil = now() + 3000;
+    score += (TYPES[q.t] ? TYPES[q.t].pts : 10) * combo;
+    ensureDrones();
+  }
+  if (shooter) { try { shooter.send({ ev: killed ? 'kill' : 'hit' }); } catch(e){} }
+  else feedback(killed);
+  if (mode === 'host') broadcast();   // HP/abate chega na hora, sem esperar o ciclo
+}
+function stateMsg(){
+  return {
+    drones: drones.map(q => ({ id:q.id, t:q.t, y:q.y, p:q.p, s:q.s, hp:q.hp, max:q.max })),
+    score, kills, combo
+  };
+}
+function broadcast(){
+  const m = stateMsg();
+  for (const c of conns) if (c.open) { try { c.send(m); } catch(e){} }
+}
+
+/* ---------------- entrar / sair do jogo ---------------- */
+function resetRun(){
+  drones = []; targetDrones = []; score = 0; kills = 0;
+  combo = 0; comboUntil = 0; nid = 1; status = '';
+  ammo = [GUNS[0].mag, GUNS[1].mag]; reloading = -1; gi = 0;
+  dragYaw = 0; dragPitch = 0; updateGunBtn();
+}
+function go(){
+  $('menu').style.display = 'none';
+  document.body.classList.add('playing');
+  $('copy').style.display = room ? '' : 'none';
+  setTimeout(center, 800);
+  requestWake();
+}
+async function requestWake(){
+  try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch(e){}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && mode !== 'menu') requestWake();
+});
+function setBusy(busy){
+  $('host').disabled = busy; $('join').disabled = busy; $('solo').disabled = busy;
+}
+function msg(t){ $('msg').textContent = t; }
+function cleanupPeer(){
+  clearTimeout(connectTimer); connectTimer = null;
+  clearInterval(broadcastTimer); broadcastTimer = null;
+  conns = []; up = null;
+  if (peer) { const p = peer; peer = null; try { p.destroy(); } catch(e){} }
+}
+$('leave').onclick = () => {
+  leaving = true;
+  cleanupPeer();
+  mode = 'menu'; room = ''; status = '';
+  document.body.classList.remove('playing');
+  $('menu').style.display = 'flex';
+  setBusy(false); msg('');
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  leaving = false;
 };
-$('join').onclick=async()=>{try{await perms()}catch(e){return $('msg').textContent=e.message}
- room=$('code').value;$('msg').textContent='Conectando...';
- const p=new Peer();
- p.on('error',e=>{$('msg').textContent=e.type=='peer-unavailable'?'Sala não encontrada':'Erro: '+e.type});
- p.on('open',()=>{up=p.connect(P+room);
-  up.on('open',go);up.on('data',m=>{drones=m.drones;score=m.score});
-  up.on('close',()=>status=' · conexão caiu')});
+function peerErrorText(type){
+  if (type === 'peer-unavailable') return 'Sala não encontrada. Confere o código e se o anfitrião está com o jogo aberto na tela.';
+  if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed')
+    return 'Sem conexão com o servidor de salas. Confere a internet e tenta de novo.';
+  if (type === 'browser-incompatible') return 'Este navegador não suporta o multiplayer (WebRTC). Tenta no Chrome atualizado — ou joga sozinho.';
+  if (type === 'ssl-unavailable') return 'O multiplayer precisa de HTTPS. Abre pelo link publicado (github.io), não por arquivo ou IP local.';
+  return 'Erro de conexão (' + type + '). Tenta de novo.';
+}
+function watchDisconnect(p){
+  p.on('disconnected', () => {
+    if (leaving || peer !== p || p.destroyed) return;
+    status = ' · reconectando…';
+    try { p.reconnect(); } catch(e){}
+  });
+}
+
+/* ---------------- anfitrião ---------------- */
+$('host').onclick = async () => {
+  if (typeof Peer === 'undefined') return msg('O multiplayer não carregou (sem internet pro PeerJS?). O modo sozinho funciona.');
+  setBusy(true); msg('Criando sala…');
+  await perms();
+  hostAttempts = 0;
+  createRoom();
 };
-$('gun').onclick=()=>{gi^=1;$('gun').textContent=G[gi].n};
-$('ctr').onclick=center;
-let pts=[];
-$('fire').onpointerdown=()=>{const g=G[gi],n=Date.now();if(n-last<g.cd)return;last=n;flash=1;
- navigator.vibrate&&navigator.vibrate(40);
- let best=null,bd=g.r;pts.forEach(q=>{if(q.z>bd-1&&1-q.z<g.r*g.r/2){const a=Math.acos(Math.min(1,q.z));if(a<bd){bd=a;best=q.id}}});
- if(best==null)return;if(host)hit(best,g.d);else up&&up.send({id:best,d:g.d})};
-const c=$('c'),x=c.getContext('2d');
-(function draw(){requestAnimationFrame(draw);
- const W=c.width=innerWidth,H=c.height=innerHeight,f=H*.85,B=basis();pts=[];
- if(B)for(const q of drones){const y=q.y+off,w=[Math.sin(y)*Math.cos(q.p),Math.cos(y)*Math.cos(q.p),Math.sin(q.p)],
-  D=v=>v[0]*w[0]+v[1]*w[1]+v[2]*w[2],z=D(B.F);pts.push({id:q.id,z});if(z<.2)continue;
-  const px=W/2+f*D(B.R)/z,py=H/2-f*D(B.U)/z;
-  x.shadowBlur=25;x.shadowColor=x.fillStyle='#22d3ee';x.beginPath();x.arc(px,py,28,0,7);x.fill();
-  x.shadowBlur=0;x.fillStyle='#ef4444';x.beginPath();x.arc(px,py,11,0,7);x.fill();
-  x.fillStyle='#4ade80';x.fillRect(px-28,py-46,56*q.hp/3,6)}
- x.strokeStyle=flash>.1?'#facc15':'#fff';x.lineWidth=2;x.beginPath();x.arc(W/2,H/2,f*G[gi].r,0,7);x.stroke();flash*=.85;
- $('hud').textContent=room&&$('menu').style.display=='none'?`Sala ${room} · ${score} abates${host?' · amigos: '+conns.length:''}${status}`:'';
-})();
-</script></body></html>
+function createRoom(){
+  room = String(1000 + Math.floor(Math.random()*9000));
+  const p = new Peer(PREFIX + room, { config: ICE });
+  peer = p; watchDisconnect(p);
+  let opened = false;
+  clearTimeout(connectTimer);
+  connectTimer = setTimeout(() => {
+    if (opened || peer !== p) return;
+    cleanupPeer(); setBusy(false);
+    msg('Demorou demais pra criar a sala. Confere a internet e tenta de novo.');
+  }, CONNECT_TIMEOUT);
+  p.on('open', () => {
+    opened = true; clearTimeout(connectTimer);
+    mode = 'host'; resetRun(); ensureDrones(); go();
+    clearInterval(broadcastTimer);
+    broadcastTimer = setInterval(broadcast, 50);
+  });
+  p.on('connection', c => {
+    c.on('open', () => {
+      conns.push(c);
+      try { c.send(stateMsg()); } catch(e){}
+    });
+    c.on('data', m => {
+      if (!m || typeof m.id !== 'number') return;
+      applyHit(m.id, m.d === 3 ? 3 : 1, c);   // dano validado no anfitrião
+    });
+    const drop = () => { conns = conns.filter(x => x !== c); };
+    c.on('close', drop); c.on('error', drop);
+  });
+  p.on('error', e => {
+    if (peer !== p) return;
+    if (!opened && e.type === 'unavailable-id' && hostAttempts < 6) {
+      hostAttempts++;
+      msg('Esse código já estava em uso, sorteando outro…');
+      try { p.destroy(); } catch(err){}
+      createRoom();
+      return;
+    }
+    if (!opened) { cleanupPeer(); setBusy(false); msg(peerErrorText(e.type)); }
+    else status = ' · ' + peerErrorText(e.type);
+  });
+}
+
+/* ---------------- convidado ---------------- */
+$('join').onclick = async () => {
+  const code = $('code').value.trim();
+  if (!/^\d{4}$/.test(code)) return msg('O código tem 4 dígitos. Confere o que o anfitrião te passou.');
+  if (typeof Peer === 'undefined') return msg('O multiplayer não carregou (sem internet pro PeerJS?). O modo sozinho funciona.');
+  setBusy(true); msg('Conectando na sala ' + code + '…');
+  await perms();
+  room = code;
+  const p = new Peer({ config: ICE });
+  peer = p; watchDisconnect(p);
+  let opened = false;
+  clearTimeout(connectTimer);
+  connectTimer = setTimeout(() => {
+    if (opened || peer !== p) return;
+    cleanupPeer(); setBusy(false);
+    msg('Não conectou em 12 segundos. Isso costuma ser a rede barrando a conexão direta entre os aparelhos (NAT, comum no 4G/5G). Tenta: os dois no mesmo Wi-Fi, desligar VPN, e o anfitrião com o jogo aberto na tela. Se continuar, falta um servidor TURN na configuração do jogo.');
+  }, CONNECT_TIMEOUT);
+  p.on('open', () => {
+    if (peer !== p) return;
+    up = p.connect(PREFIX + room, { reliable: true });
+    up.on('open', () => {
+      opened = true; clearTimeout(connectTimer);
+      mode = 'guest'; resetRun(); lastStateAt = now(); go();
+    });
+    up.on('data', m => {
+      if (!m) return;
+      if (m.ev) { feedback(m.ev === 'kill'); return; }
+      if (Array.isArray(m.drones)) {
+        targetDrones = m.drones;
+        score = m.score || 0; kills = m.kills || 0; combo = m.combo || 0;
+        lastStateAt = now(); status = '';
+      }
+    });
+    up.on('close', () => { if (mode === 'guest') status = ' · conexão caiu'; });
+    up.on('error', () => { if (mode === 'guest') status = ' · erro na conexão'; });
+  });
+  p.on('error', e => {
+    if (peer !== p) return;
+    if (!opened) { cleanupPeer(); setBusy(false); msg(peerErrorText(e.type)); }
+    else status = ' · ' + peerErrorText(e.type);
+  });
+};
+
+/* ---------------- solo ---------------- */
+$('solo').onclick = async () => {
+  setBusy(true);
+  await perms();
+  mode = 'solo'; room = ''; resetRun(); ensureDrones(); go();
+  setBusy(false);
+};
+
+/* ---------------- link de convite ---------------- */
+const salaParam = new URLSearchParams(location.search).get('sala');
+if (salaParam && /^\d{4}$/.test(salaParam.trim())) {
+  $('code').value = salaParam.trim();
+  msg('Código da sala ' + salaParam.trim() + ' preenchido pelo link. É só tocar em Entrar.');
+}
+$('copy').onclick = async () => {
+  const link = BASE_URL + '?sala=' + room;
+  const btn = $('copy'), old = btn.textContent;
+  try { await navigator.clipboard.writeText(link); btn.textContent = 'Link copiado!'; }
+  catch(e){
+    const ta = document.createElement('textarea');
+    ta.value = link; document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); btn.textContent = 'Link copiado!'; }
+    catch(err){ btn.textContent = link; }
+    ta.remove();
+  }
+  setTimeout(() => { btn.textContent = old; }, 2200);
+};
+
+/* ---------------- arma / tiro ---------------- */
+function updateGunBtn(){
+  $('gun').innerHTML = GUNS[gi].n + '<small>' +
+    (reloading === gi ? 'recarregando…' : ammo[gi] + ' balas') + '</small>';
+}
+function startReload(){
+  if (reloading >= 0 || ammo[gi] === GUNS[gi].mag) return;
+  reloading = gi; reloadUntil = now() + GUNS[gi].reload;
+  sfx.reload(); updateGunBtn();
+}
+$('gun').onclick = () => { gi ^= 1; updateGunBtn(); };
+$('reload').onclick = startReload;
+$('ctr').onclick = center;
+
+let pts = [];   // drones projetados no último frame (pra mira)
+function fire(){
+  if (mode === 'menu') return;
+  audio();
+  const g = GUNS[gi], t = now();
+  if (t - lastShot < g.cd) return;
+  if (reloading === gi) return;
+  if (ammo[gi] <= 0) { sfx.empty(); startReload(); return; }
+  lastShot = t; ammo[gi]--; flash = 1;
+  sfx.shot();
+  navigator.vibrate && navigator.vibrate(40);
+  updateGunBtn();
+  if (ammo[gi] === 0) startReload();
+  let best = null, bd = g.r;
+  for (const q of pts) {
+    if (q.z <= 0) continue;
+    const ang = Math.acos(Math.min(1, q.z));
+    if (ang < bd) { bd = ang; best = q.id; }
+  }
+  if (best == null) return;
+  if (mode === 'guest') { if (up && up.open) { try { up.send({ id: best, d: g.d }); } catch(e){} } }
+  else applyHit(best, g.d, null);
+}
+$('fire').addEventListener('pointerdown', e => { e.preventDefault(); fire(); });
+
+/* ---------------- olhar arrastando (sem sensor) / teclado ---------------- */
+const canvas = $('c'), ctx = canvas.getContext('2d');
+canvas.addEventListener('pointerdown', e => { dragging = { x: e.clientX, y: e.clientY }; });
+addEventListener('pointermove', e => {
+  if (!dragging || orient || mode === 'menu') return;
+  dragYaw = wrap(dragYaw + (e.clientX - dragging.x) * .005);
+  dragPitch = Math.max(-1.2, Math.min(1.2, dragPitch - (e.clientY - dragging.y) * .005));
+  dragging = { x: e.clientX, y: e.clientY };
+});
+addEventListener('pointerup', () => { dragging = null; });
+addEventListener('pointercancel', () => { dragging = null; });
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === ' ') { e.preventDefault(); fire(); }
+  if (e.key === '1') { gi = 0; updateGunBtn(); }
+  if (e.key === '2') { gi = 1; updateGunBtn(); }
+  if (e.key.toLowerCase() === 'r') startReload();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+function keyLook(dt){
+  if (orient || mode === 'menu') return;
+  const v = 1.8 * dt;
+  if (keys['arrowleft'] || keys['a']) dragYaw = wrap(dragYaw - v);
+  if (keys['arrowright'] || keys['d']) dragYaw = wrap(dragYaw + v);
+  if (keys['arrowup'] || keys['w']) dragPitch = Math.min(1.2, dragPitch + v);
+  if (keys['arrowdown'] || keys['s']) dragPitch = Math.max(-1.2, dragPitch - v);
+}
+
+/* ---------------- canvas: redimensiona SÓ no resize ---------------- */
+let W = innerWidth, H = innerHeight;
+function resize(){
+  W = innerWidth; H = innerHeight;
+  const dpr = Math.min(devicePixelRatio || 1, 1.5);
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', resize);
+addEventListener('orientationchange', resize);
+resize();
+
+/* ---------------- convidado: interpolação entre estados ---------------- */
+function guestStep(dt){
+  const age = Math.min(.15, (now() - lastStateAt) / 1000);
+  const seen = new Set();
+  for (const t of targetDrones) {
+    seen.add(t.id);
+    const py = wrap(t.y + (t.s || 0) * age);   // prevê pelo movimento
+    let r = drones.find(x => x.id === t.id);
+    if (!r) { r = { id:t.id, y:py, p:t.p }; drones.push(r); }
+    const k = 1 - Math.exp(-dt * 14);
+    r.y = wrap(r.y + wrap(py - r.y) * k);       // wrap: atravessa o ±π sem girar o mundo
+    r.p += (t.p - r.p) * k;
+    r.t = t.t || 'normal'; r.hp = t.hp; r.max = t.max || 3;
+  }
+  drones = drones.filter(x => seen.has(x.id));
+}
+
+/* ---------------- HUD (só quando muda) ---------------- */
+let hudCache = '';
+function updateHud(){
+  let html = '';
+  if (mode !== 'menu') {
+    const friends = mode === 'host' ? conns.filter(c => c.open).length : 0;
+    let st = status;
+    if (mode === 'guest' && now() - lastStateAt > 3000) st = ' · sem sinal do anfitrião…';
+    html = (room ? 'Sala <b>' + room + '</b> · ' : '') +
+      '<b>' + score + '</b> pts · ' + kills + ' abates' +
+      (combo > 1 ? ' · <span class="combo">COMBO x' + combo + '</span>' : '') +
+      (mode === 'host' ? ' · amigos: ' + friends : '') + st;
+  }
+  if (html !== hudCache) { hudCache = html; $('hud').innerHTML = html; }
+}
+
+/* ---------------- desenho ---------------- */
+let lastFrame = now();
+function draw(){
+  requestAnimationFrame(draw);
+  const t = now();
+  const dt = Math.min(.05, (t - lastFrame) / 1000);
+  lastFrame = t;
+  if (mode === 'menu') { ctx.clearRect(0, 0, W, H); return; }
+
+  keyLook(dt);
+  if (mode === 'host' || mode === 'solo') stepSim(dt, t);
+  else if (mode === 'guest') guestStep(dt);
+  if (reloading >= 0 && t >= reloadUntil) {
+    ammo[reloading] = GUNS[reloading].mag; reloading = -1; updateGunBtn();
+  }
+
+  // fundo: câmera se tiver; senão céu escuro com horizonte pra se orientar
+  if (hasCamera()) ctx.clearRect(0, 0, W, H);
+  else {
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#0b1020'); grad.addColorStop(.65, '#111a33'); grad.addColorStop(1, '#05070f');
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+    const f0 = H * .85, horizon = H/2 + Math.tan(orient ? 0 : dragPitch) * f0;
+    ctx.strokeStyle = 'rgba(148,163,184,.25)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, horizon); ctx.lineTo(W, horizon); ctx.stroke();
+  }
+
+  const f = H * .85, B = basis();
+  pts = [];
+  const arrows = [];
+  for (const q of drones) {
+    const y = q.y + (orient ? off : 0);
+    const w = [Math.sin(y)*Math.cos(q.p), Math.cos(y)*Math.cos(q.p), Math.sin(q.p)];
+    const D = v => v[0]*w[0] + v[1]*w[1] + v[2]*w[2];
+    const rx = D(B.R), uy = D(B.U), z = D(B.F);
+    pts.push({ id: q.id, z });
+    const T = TYPES[q.t] || TYPES.normal;
+    const px = z > .2 ? W/2 + f*rx/z : -999, py = z > .2 ? H/2 - f*uy/z : -999;
+    const onScreen = z > .2 && px > -50 && px < W+50 && py > -50 && py < H+50;
+    if (!onScreen) { arrows.push({ dx: rx, dy: -uy, cor: T.cor }); continue; }
+
+    const r = T.raio;
+    ctx.fillStyle = T.cor + '33';
+    ctx.beginPath(); ctx.arc(px, py, r + 9, 0, 7); ctx.fill();
+    ctx.fillStyle = T.cor;
+    ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(2,6,23,.55)'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(px - r - 8, py - r*.55); ctx.lineTo(px + r + 8, py - r*.55);
+    ctx.stroke();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.arc(px, py, Math.max(7, r*.4), 0, 7); ctx.fill();
+    // barra de HP
+    const bw = r * 2;
+    ctx.fillStyle = 'rgba(2,6,23,.6)'; ctx.fillRect(px - bw/2, py - r - 18, bw, 6);
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(px - bw/2, py - r - 18, bw * Math.max(0, q.hp) / (q.max || 3), 6);
+  }
+
+  // setinhas na borda apontando drone fora da tela
+  for (const a of arrows) {
+    let ang = Math.atan2(a.dy, a.dx);
+    if (Math.abs(a.dx) < .05 && Math.abs(a.dy) < .05) ang = Math.PI; // atrás: vira pra qualquer lado
+    const m = 34;
+    const ex = Math.max(m, Math.min(W - m, W/2 + Math.cos(ang) * (W/2 - m)));
+    const ey = Math.max(m + 52, Math.min(H - m, H/2 + Math.sin(ang) * (H/2 - m)));
+    ctx.save();
+    ctx.translate(ex, ey); ctx.rotate(ang);
+    ctx.fillStyle = a.cor;
+    ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-9, -9); ctx.lineTo(-9, 9); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  // mira
+  ctx.strokeStyle = flash > .1 ? '#facc15' : '#fff';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(W/2, H/2, f * GUNS[gi].r, 0, 7); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(W/2 - 10, H/2); ctx.lineTo(W/2 + 10, H/2);
+  ctx.moveTo(W/2, H/2 - 10); ctx.lineTo(W/2, H/2 + 10);
+  ctx.stroke();
+  flash *= .85;
+
+  // hitmarker
+  if (t < hitmarkUntil) {
+    ctx.strokeStyle = hitmarkKill ? '#facc15' : '#fff';
+    ctx.lineWidth = 3;
+    const d = 14, l = 24;
+    ctx.beginPath();
+    for (const [sx, sy] of [[1,1],[1,-1],[-1,1],[-1,-1]]) {
+      ctx.moveTo(W/2 + sx*d, H/2 + sy*d);
+      ctx.lineTo(W/2 + sx*l, H/2 + sy*l);
+    }
+    ctx.stroke();
+  }
+  updateHud();
+}
+requestAnimationFrame(draw);
+updateGunBtn();
+</script>
+</body>
+</html>
