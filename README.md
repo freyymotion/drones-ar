@@ -1,6 +1,6 @@
 # Drones AR
 
-Jogo de navegador: aponta a câmera, mira nos drones e atira. Dá pra criar
+Jogo de navegador estilo Doom: cenário desenhado (sem câmera), mira nos drones e atira. Dá pra criar
 uma sala de 4 dígitos e jogar com um amigo no mesmo mundo — vocês se veem
 mirando. Jogar: https://freyymotion.github.io/drones-ar/
 
