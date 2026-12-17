@@ -13,9 +13,7 @@
   *{box-sizing:border-box}
   html,body{height:100%}
   body{margin:0;background:#05070f;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
-  video,canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
-  canvas{z-index:1}
-  video{z-index:0}
+  canvas{position:fixed;inset:0;width:100%;height:100%;z-index:1}
   button,input{font:inherit}
   button{cursor:pointer}
   button:disabled{opacity:.55;cursor:default}
@@ -53,7 +51,6 @@
 </style>
 </head>
 <body>
-<video id="v" playsinline muted></video>
 <canvas id="c"></canvas>
 
 <div id="topbar">
@@ -67,7 +64,7 @@
 <button class="b ingame" id="fire" type="button">FOGO</button>
 
 <div id="menu">
-  <h1>Drones AR <small style="font-size:15px;color:#38bdf8">v4.2</small></h1>
+  <h1>Drones AR <small style="font-size:15px;color:#38bdf8">v5</small></h1>
   <p class="sub">Mira no drone e atira. Cria uma sala e passa o código (ou o link) pro amigo entrar — vocês se veem mirando no mesmo mundo.</p>
   <button id="host" type="button">Criar sala</button>
   <div class="row">ou entra numa sala</div>
@@ -75,7 +72,7 @@
   <button id="join" type="button">Entrar</button>
   <button id="solo" type="button">Jogar sozinho</button>
   <p id="msg" aria-live="polite"></p>
-  <p class="dica">Sem câmera ou sem sensor de movimento o jogo roda do mesmo jeito: é só arrastar o dedo na tela pra olhar em volta. Pra jogar junto, o anfitrião precisa deixar o jogo aberto na tela. Sprites CC0 do OpenGameArt: armas de Ragnar Random (derivado de Quaternius) e drone de knik1985.</p>
+  <p class="dica">Sem câmera: o cenário é desenhado estilo Doom. Gira o celular pra olhar em volta ou arrasta o dedo na tela. Pra jogar junto, o anfitrião precisa deixar o jogo aberto na tela. Sprites CC0 do OpenGameArt: armas de Ragnar Random (derivado de Quaternius) e drone de knik1985.</p>
 </div>
 
 <script>
@@ -170,15 +167,7 @@ async function perms(){
     }
   } catch(e){ /* segue sem sensor */ }
   addEventListener('deviceorientation', e => { if (e.alpha != null) orient = e; });
-  // Câmera: tenta em segundo plano, sem segurar a conexão.
-  // Negada/sem HTTPS = fundo escuro e joga igual.
-  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
-      .then(s => { $('v').srcObject = s; return $('v').play(); })
-      .catch(() => { /* sem câmera, fundo desenhado no canvas */ });
-  }
 }
-const hasCamera = () => !!($('v').srcObject && $('v').readyState >= 2);
 
 /* ---------------- projeção (matemática do original) ---------------- */
 function basis(){
@@ -641,8 +630,8 @@ function drawWeaponSprite(t){
   const switchDip = Math.max(0, 1 - (t - switchAt) / 240);
   const swayX = Math.sin(t/620) * 5, swayY = Math.cos(t/480) * 4;
   const dip = reloadP < 0 ? 0 : Math.sin(reloadP * Math.PI);
-  const dw = Math.max(420, Math.min(680, W * 1.18)), dh = dw * 180 / 320;
-  const x = W * .60 - dw * .72 + swayX, y = H - dh + 8 + swayY + switchDip * 130 + dip * 46;
+  const dw = Math.max(440, Math.min(720, W * 1.28)), dh = dw * 180 / 320;
+  const x = W * .60 - dw * .72 + swayX, y = H - dh - 58 + swayY + switchDip * 130 + dip * 46;
   ctx.save();
   ctx.translate(x + dw * .78, y + dh);
   ctx.rotate(dip * .30);
@@ -1009,6 +998,78 @@ function drawMuzzle(x, y){
 
 /* ---------------- desenho ---------------- */
 let lastFrame = now();
+
+/* ---------------- cenário estilo Doom (sem câmera) ----------------
+   Céu de fim de tarde infernal, prédios em camadas com parallax e
+   chão em perspectiva. Tudo se move conforme a mira gira, então os
+   dois jogadores veem o mesmo mundo. */
+function hash(n){ const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); }
+function drawScene(t){
+  const aim = myAim(), f = H * .85;
+  const horizon = Math.max(H * .12, Math.min(H * .88, H/2 + Math.tan(aim.p) * f));
+  // céu
+  const sky = ctx.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, '#1a0510'); sky.addColorStop(.55, '#4a1020');
+  sky.addColorStop(.85, '#93350f'); sky.addColorStop(1, '#d97706');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, horizon + 1);
+  // brasas subindo
+  ctx.fillStyle = 'rgba(251,191,36,.55)';
+  for (let i = 0; i < 36; i++) {
+    const ex = (hash(i) * W + Math.sin(t/900 + i) * 14 - aim.y * 30) % W;
+    const ey = horizon - ((hash(i + 90) * horizon + t * .012 * (1 + hash(i + 7))) % Math.max(1, horizon));
+    ctx.fillRect((ex + W) % W, ey, 2, 2);
+  }
+  // lua vermelha
+  const moonX = W/2 - Math.sin(aim.y - 2.2) * f * .8, moonY = horizon - H * .34 + Math.tan(aim.p) * f * .4;
+  if (moonX > -80 && moonX < W + 80) {
+    ctx.fillStyle = 'rgba(254,215,170,.9)';
+    ctx.beginPath(); ctx.arc(moonX, moonY, 34, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(217,119,6,.35)';
+    ctx.beginPath(); ctx.arc(moonX - 10, moonY + 6, 8, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(moonX + 12, moonY - 8, 6, 0, 7); ctx.fill();
+  }
+  // camadas de prédios (parallax conforme gira)
+  const layers = [
+    { par: .30, base: horizon, hMin: .16, hMax: .34, cor: '#2b0f1c', win: 'rgba(251,191,36,.35)' },
+    { par: .55, base: horizon + 4, hMin: .10, hMax: .26, cor: '#170a14', win: 'rgba(251,191,36,.75)' }
+  ];
+  for (const L of layers) {
+    const segW = 86, off = aim.y * f * L.par;
+    const first = Math.floor(off / segW) - 1, count = Math.ceil(W / segW) + 3;
+    for (let i = 0; i < count; i++) {
+      const idx = first + i, x = idx * segW - off;
+      const bh = H * (L.hMin + hash(idx * 3 + L.par * 100) * (L.hMax - L.hMin));
+      ctx.fillStyle = L.cor;
+      ctx.fillRect(x, L.base - bh, segW - 7, bh);
+      ctx.fillRect(x + segW * .3, L.base - bh - 9, 5, 9); // antena
+      ctx.fillStyle = L.win;
+      for (let wy = 0; wy < 5; wy++) for (let wx = 0; wx < 3; wx++) {
+        if (hash(idx * 31 + wy * 7 + wx + L.par * 50) > .55)
+          ctx.fillRect(x + 9 + wx * 24, L.base - bh + 12 + wy * (bh - 22) / 5, 8, 6);
+      }
+    }
+  }
+  // chão em perspectiva
+  const gnd = ctx.createLinearGradient(0, horizon, 0, H);
+  gnd.addColorStop(0, '#3f2417'); gnd.addColorStop(.4, '#2a1810'); gnd.addColorStop(1, '#120906');
+  ctx.fillStyle = gnd; ctx.fillRect(0, horizon, W, H - horizon);
+  ctx.strokeStyle = 'rgba(217,119,6,.28)'; ctx.lineWidth = 1;
+  for (let i = 1; i <= 9; i++) {           // linhas horizontais fugindo
+    const yy = horizon + Math.pow(i / 9, 2.1) * (H - horizon);
+    ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W, yy); ctx.stroke();
+  }
+  const frac = ((aim.y * 4) % 1 + 1) % 1;  // linhas verticais girando junto
+  for (let i = -8; i <= 8; i++) {
+    const bx = W/2 + (i - frac) * W * .34;
+    ctx.beginPath(); ctx.moveTo(W/2 + (i - frac) * 14, horizon); ctx.lineTo(bx, H); ctx.stroke();
+  }
+  // névoa no horizonte
+  const fog = ctx.createLinearGradient(0, horizon - 26, 0, horizon + 30);
+  fog.addColorStop(0, 'rgba(217,119,6,0)'); fog.addColorStop(.5, 'rgba(217,119,6,.30)');
+  fog.addColorStop(1, 'rgba(217,119,6,0)');
+  ctx.fillStyle = fog; ctx.fillRect(0, horizon - 26, W, 56);
+}
+
 function draw(){
   requestAnimationFrame(draw);
   const t = now();
@@ -1023,16 +1084,7 @@ function draw(){
     ammo[reloading] = GUNS[reloading].mag; reloading = -1; updateGunBtn();
   }
 
-  // fundo: câmera se tiver; senão céu escuro com horizonte pra se orientar
-  if (hasCamera()) ctx.clearRect(0, 0, W, H);
-  else {
-    const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#0b1020'); grad.addColorStop(.65, '#111a33'); grad.addColorStop(1, '#05070f');
-    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
-    const f0 = H * .85, horizon = H/2 + Math.tan(orient ? 0 : dragPitch) * f0;
-    ctx.strokeStyle = 'rgba(148,163,184,.25)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0, horizon); ctx.lineTo(W, horizon); ctx.stroke();
-  }
+  drawScene(t);
 
   const f = H * .85, B = basis();
   pts = [];
