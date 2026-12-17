@@ -1,6 +1,6 @@
 # Monstros AR
 
-Jogo de navegador estilo Doom: cenário desenhado (sem câmera), mira nos monstros e atira. Dá pra criar
+Jogo de navegador estilo Doom: cenário desenhado (sem câmera): os monstros andam no chão atrás de você, você anda no joystick, mira girando o celular e atira — e recebe dano se eles te pegarem. Dá pra criar
 uma sala de 4 dígitos e jogar com um amigo no mesmo mundo — vocês se veem
 mirando. Jogar: https://freyymotion.github.io/drones-ar/
 
