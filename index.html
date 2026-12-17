@@ -35,6 +35,32 @@
   #splash .sub{margin:0;color:#fecaca;font-size:16px}
   #splash .toca{margin-top:26px;font-size:20px;font-weight:900;color:#fff;background:#dc2626;padding:16px 34px;border-radius:999px;animation:pulso 1s ease-in-out infinite}
   @keyframes pulso{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+  #menu{align-items:center;justify-content:center;gap:6px;padding:14px}
+  #menu .logo{margin:0 0 8px;font-size:min(13vw,64px);font-weight:900;letter-spacing:3px;line-height:1;
+    background:linear-gradient(#fde68a 8%,#f59e0b 34%,#b45309 52%,#7f1d1d 78%,#450a0a);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 3px 0 rgba(0,0,0,.85)) drop-shadow(0 8px 22px rgba(220,38,38,.45))}
+  #menu .logo span{color:transparent}
+  #menu .logo small{font-size:14px;letter-spacing:1px;-webkit-text-fill-color:#38bdf8}
+  #doomMenu{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+  #doomMenu button{width:auto;background:none;border:0;padding:5px 10px 5px 44px;min-height:0;
+    font-size:min(6.2vw,30px);font-weight:900;letter-spacing:2px;text-transform:uppercase;color:#dc2626;
+    text-shadow:2px 2px 0 #450a0a,0 0 16px rgba(220,38,38,.35);position:relative;text-align:left}
+  #doomMenu button.sel{color:#fbbf24;text-shadow:2px 2px 0 #451a03,0 0 18px rgba(251,191,36,.5)}
+  #doomMenu button.sel::before{content:'💀';position:absolute;left:0;top:50%;transform:translateY(-52%);font-size:.95em}
+  #doomMenu .joinRow{display:flex;align-items:center;gap:8px}
+  #doomMenu #code{width:118px;margin-left:44px;padding:7px 10px;font-size:19px;background:rgba(2,6,23,.72);
+    border:2px solid rgba(220,38,38,.55);border-radius:8px;color:#fca5a5;text-align:center;letter-spacing:5px;font-weight:800}
+  #doomMenu #code::placeholder{color:#7f1d1d;letter-spacing:2px;font-size:15px}
+  #doomMenu #join{padding-left:10px}
+  #menu #msg{min-height:22px;margin:4px 0 0;text-align:center}
+  #menu .dica{margin:2px 0 0;text-align:center;max-width:640px;color:#94a3b8}
+  @media (max-height:480px){
+    #menu .logo{font-size:40px;margin-bottom:2px}
+    #doomMenu button{font-size:21px;padding-top:2px;padding-bottom:2px}
+    #menu .dica{display:none}
+    #splash h1{font-size:52px}
+  }
   @media (min-width:640px){#menu{align-items:center}#menu>*,#menu button,#menu input{width:min(420px,100%)}}
 
   /* ---------- HUD / controles do jogo ---------- */
@@ -80,10 +106,21 @@
   <div class="toca">▶ TOCAR PARA COMEÇAR</div>
 </div>
 <div id="menu">
-  <h1>Monstros AR <small style="font-size:15px;color:#38bdf8">v8.7</small></h1>
-  <p class="sub">Ondas de monstros estilo COD Zombies: a cada 10 abates sobe a onda, os bichos ficam mais fortes e aparecem tipos novos. Junta pontos e abre a caixa misteriosa pra pegar arma foda — ou a cara do amigo kkkk.</p>
-  <button id="host" type="button">Criar sala</button>
-  <div class="row">ou entra numa sala</div>
+  <h1 class="logo">MONSTROS<span>AR</span> <small>v8.8</small></h1>
+  <nav id="doomMenu">
+    <button id="solo" type="button" class="sel">Jogar Sozinho</button>
+    <button id="host" type="button">Criar Sala</button>
+    <div class="joinRow">
+      <input id="code" placeholder="CÓDIGO" inputmode="numeric" autocomplete="off" maxlength="4">
+      <button id="join" type="button">Entrar na Sala</button>
+    </div>
+    <button id="musicBtn" type="button">Trilha Pesada: Ligada</button>
+    <button id="addMusic" type="button">Adicionar Minha Trilha</button>
+  </nav>
+  <input id="musicFile" type="file" accept="audio/*" hidden>
+  <p id="msg" aria-live="polite"></p>
+  <p class="dica">Deita o celular: tela cheia. Arrasta pra olhar, analógico pra andar. Caixa misteriosa: 300 pts. Assets do Freedoom (BSD) e dançarinas CC0 do ansimuz.</p>
+</div>
   <input id="code" placeholder="Código de 4 dígitos" inputmode="numeric" autocomplete="off" maxlength="4">
   <button id="join" type="button">Entrar</button>
   <button id="solo" type="button">Jogar sozinho</button>
@@ -301,6 +338,14 @@ function stopMusic(){
   clearInterval(musicTimer); musicTimer = null;
   if (userTrack) userTrack.pause();
 }
+document.querySelectorAll('#doomMenu button').forEach(b => {
+  const sel = () => {
+    document.querySelectorAll('#doomMenu button').forEach(x => x.classList.remove('sel'));
+    b.classList.add('sel');
+  };
+  b.addEventListener('pointerenter', sel);
+  b.addEventListener('pointerdown', sel);
+});
 $('splash').addEventListener('pointerdown', () => {
   $('splash').style.display = 'none';
   audio();
@@ -308,7 +353,7 @@ $('splash').addEventListener('pointerdown', () => {
 }, { once: true });
 $('musicBtn').onclick = () => {
   musicOn = !musicOn;
-  $('musicBtn').textContent = musicOn ? '🎸 Trilha pesada: ligada' : '🎸 Trilha pesada: desligada';
+  $('musicBtn').textContent = musicOn ? 'Trilha Pesada: Ligada' : 'Trilha Pesada: Desligada';
   if (!musicOn) stopMusic();
 };
 $('addMusic').onclick = () => $('musicFile').click();
@@ -333,7 +378,7 @@ function setUserTrack(blob, name){
   if (userTrack) userTrack.pause();
   userTrack = new Audio(URL.createObjectURL(blob));
   userTrack.loop = true;
-  $('addMusic').textContent = '🎵 Trilha: ' + String(name || 'minha música').slice(0, 28);
+  $('addMusic').textContent = 'Trilha: ' + String(name || 'minha música').slice(0, 24);
 }
 idbTrack('get').then(saved => {
   if (saved && saved.blob) setUserTrack(saved.blob, saved.name);
@@ -344,7 +389,7 @@ $('musicFile').onchange = e => {
   setUserTrack(file, file.name);
   idbTrack('put', { blob: file, name: file.name });
   musicOn = true;
-  $('musicBtn').textContent = '🎸 Trilha pesada: ligada';
+  $('musicBtn').textContent = 'Trilha Pesada: Ligada';
   startMusic();
 };
 const sfx = {
