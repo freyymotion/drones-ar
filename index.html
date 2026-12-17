@@ -70,7 +70,7 @@
 <button class="b ingame" id="boxBtn" type="button">🎁 Abrir caixa · 300 pts</button>
 
 <div id="menu">
-  <h1>Monstros AR <small style="font-size:15px;color:#38bdf8">v8</small></h1>
+  <h1>Monstros AR <small style="font-size:15px;color:#38bdf8">v8.1</small></h1>
   <p class="sub">Ondas de monstros estilo COD Zombies: a cada 10 abates sobe a onda, os bichos ficam mais fortes e aparecem tipos novos. Junta pontos e abre a caixa misteriosa pra pegar arma foda — ou a cara do amigo kkkk.</p>
   <button id="host" type="button">Criar sala</button>
   <div class="row">ou entra numa sala</div>
@@ -123,7 +123,9 @@ const TYPES = {
   cabeca: { hp:5, cor:'#f472b6', raio:30, pts:60, vel:2.8, dmg:13, alt:2.0 },
   boss:   { hp:26,cor:'#ef4444', raio:52, pts:200,vel:1.9, dmg:26, alt:3.1 }
 };
-const wave = () => Math.floor(kills / 10) + 1;
+let waveState = { w:1, interUntil:0 };
+const wave = () => waveState.w;
+const focal = () => Math.max(H * 1.02, W * 0.60);
 const ARENA = 38;   // raio do mundo jogável (metros)
 
 let mode = 'menu';            // menu | host | guest | solo
@@ -147,7 +149,7 @@ let me = { x:0, z:0, hp:100, deadUntil:0, lastHurt:-9999 };
 let joyVec = { x:0, y:0 }, moving = false;
 // caixa misteriosa estilo COD Zombies
 let box = { x:8, z:14, until:0, nextAt:0, animUntil:0, result:-2 };
-function boxReset(){ box = { x:8, z:14, until:0, nextAt:now() + 25000, animUntil:0, result:-2 }; }
+function boxReset(){ box = { x:8, z:14, until:0, nextAt:now() + 12000, animUntil:0, result:-2 }; }
 function boxPlace(t){
   const ang = Math.random()*Math.PI*2, rad = 10 + Math.random()*14;
   box.x = Math.sin(ang)*rad; box.z = Math.cos(ang)*rad;
@@ -250,7 +252,8 @@ function spawn(){
   };
 }
 function ensureDrones(){
-  const target = Math.min(6 + wave() * 2, 16);
+  if (now() < waveState.interUntil) return;   // respiro entre ondas: não nasce mais
+  const target = Math.min(3 + wave(), 14);     // sobe aos poucos: onda 1 = 4 bichos
   while (drones.length < target) drones.push(spawn());
 }
 function alivePlayers(){
@@ -275,6 +278,14 @@ function hurtPlayer(target, dmg, t){
   }
 }
 function stepSim(dt, t){
+  if (!waveState.interUntil && kills >= waveState.w * 10) {
+    waveState.interUntil = t + 30000;          // 30s de respiro pra próxima onda
+    broadcast();
+  }
+  if (waveState.interUntil && t >= waveState.interUntil) {
+    waveState.w++; waveState.interUntil = 0;
+    broadcast();
+  }
   ensureDrones();
   if (t >= box.nextAt && t >= box.until) boxPlace(t);
   if (box.until && t >= box.until && t >= box.animUntil) { box.until = 0; box.nextAt = t + 45000; }
@@ -334,7 +345,7 @@ function stepLocal(dt){
 function openBoxFor(conn, px, pz){
   const t = now();
   if (!box.until || t >= box.until || t < box.animUntil) return;
-  if (Math.hypot(px - box.x, pz - box.z) > 4.2 || score < 300) return;
+  if (Math.hypot(px - box.x, pz - box.z) > 5.5 || score < 300) return;
   score -= 300;
   box.result = boxRoll();
   box.animUntil = t + 3400;
@@ -385,6 +396,7 @@ function stateMsg(){
     drones: drones.map(q => ({ id:q.id, t:q.t, x:+q.x.toFixed(2), z:+q.z.toFixed(2), hp:q.hp, max:q.max, a:q.a || 0 })),
     score, kills, combo,
     box: { x:+box.x.toFixed(2), z:+box.z.toFixed(2), until:box.until, animUntil:box.animUntil, result:box.result },
+    wave: waveState,
     players: [{ id:'host', name:'Anfitrião', hp:Math.round(me.hp), ...myPresence() }].concat(
       conns.filter(c => c.open && c._pres)
            .map(c => ({ id: c.peer, name:'Amigo', hp:Math.round(c._hp == null ? 100 : c._hp), ...c._pres })))
@@ -400,7 +412,7 @@ function resetRun(){
   drones = []; targetDrones = []; players = []; friendSmooth.clear(); score = 0; kills = 0;
   me = { x:0, z:0, hp:100, deadUntil:0, lastHurt:-9999 };
   combo = 0; comboUntil = 0; nid = 1; status = '';
-  ammo = GUNS.map(g => g.mag); owned = [0, 1]; reloading = -1; gi = 0; lastWave = 1; boxReset();
+  ammo = GUNS.map(g => g.mag); owned = [0, 1]; reloading = -1; gi = 0; lastWave = 1; waveState = { w:1, interUntil:0 }; boxReset();
   dragYaw = 0; dragPitch = 0; updateGunBtn();
 }
 function go(){
@@ -547,6 +559,7 @@ $('join').onclick = async () => {
         score = m.score || 0; kills = m.kills || 0; combo = m.combo || 0;
         players = Array.isArray(m.players) ? m.players : [];
         if (m.box) box = m.box;
+        if (m.wave) waveState = m.wave;
         const mine = players.find(pl => peer && pl.id === peer.id);
         if (mine && typeof mine.hp === 'number') me.hp = mine.hp;
         lastStateAt = now(); status = '';
@@ -987,9 +1000,17 @@ function drawProps(aim, f, horizon, t){
 }
 function drawBox(aim, f, horizon, t, arrows){
   const active = box.until && t < box.until;
-  $('boxBtn').classList.toggle('show',
-    !!(active && t >= box.animUntil && score >= 300 &&
-       Math.hypot(me.x - box.x, me.z - box.z) < 4.2 && me.hp > 0));
+  const distBox = Math.hypot(me.x - box.x, me.z - box.z);
+  const btn = $('boxBtn');
+  btn.classList.toggle('show', !!(active && t >= box.animUntil && distBox < 5.5 && me.hp > 0));
+  btn.textContent = score >= 300 ? '🎁 Abrir caixa · 300 pts'
+                                 : '🎁 Caixa: faltam ' + (300 - score) + ' pts';
+  if (active && distBox >= 5.5) {
+    ctx.font = '800 17px system-ui,sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText('🎁 caixa misteriosa a ' + Math.round(distBox) + 'm — segue a setinha', W/2, 92);
+    ctx.textAlign = 'left';
+  }
   if (!active) return;
   const P = project(box.x, box.z, aim, f, horizon);
   if (!P || P.px < -90 || P.px > W + 90) {
@@ -1242,7 +1263,7 @@ let lastFrame = now();
    Céu, muro e chão com texturas do Freedoom, girando conforme a mira:
    os dois jogadores veem o mesmo mundo. */
 function drawScene(t){
-  const aim = myAim(), f = H * .85;
+  const aim = myAim(), f = focal();
   const horizon = Math.max(H * .12, Math.min(H * .88, H/2 + Math.tan(aim.p) * f));
   ctx.imageSmoothingEnabled = false;
   // céu texturizado rolando com a direção
@@ -1314,7 +1335,7 @@ function draw(){
 
   drawScene(t);
 
-  const f = H * .85, aim = myAim();
+  const f = focal(), aim = myAim();
   const horizon = Math.max(H * .12, Math.min(H * .88, H/2 + Math.tan(aim.p) * f));
   pts = [];
   const arrows = [];
@@ -1372,6 +1393,14 @@ function draw(){
   if (wave() !== lastWave) {
     lastWave = wave(); bannerUntil = t + 2600;
     tone && tone(196, 98, .5, 'sawtooth', .16);
+  }
+  if (waveState.interUntil && t < waveState.interUntil) {
+    const falta = Math.ceil((waveState.interUntil - t) / 1000);
+    ctx.font = '900 34px system-ui,sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(2,6,23,.55)'; ctx.fillRect(0, H * .16, W, 76);
+    ctx.fillStyle = '#a7f3d0';
+    ctx.fillText('Onda ' + (wave() + 1) + ' em ' + falta + 's — respira!', W/2, H * .16 + 50);
+    ctx.textAlign = 'left';
   }
   if (t < bannerUntil) {
     ctx.font = '900 54px system-ui,sans-serif'; ctx.textAlign = 'center';
