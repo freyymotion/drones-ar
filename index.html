@@ -1,0 +1,75 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Drones AR</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+body{margin:0;background:#000;color:#fff;font-family:system-ui;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+video,canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:30px;background:#0b1020;z-index:2}
+button,input{font-size:18px;padding:15px;border-radius:14px;border:0;background:#2563eb;color:#fff}
+input{background:#1e293b;text-align:center}
+#hud{position:fixed;top:12px;left:12px;right:12px;text-align:center}
+.b{position:fixed;bottom:34px}#fire{right:20px;background:#dc2626;padding:28px}#gun{left:20px}#ctr{left:50%;transform:translateX(-50%);bottom:120px;font-size:13px;padding:9px;background:#0008}
+</style></head><body>
+<video id="v" playsinline muted></video><canvas id="c"></canvas>
+<div id="hud"></div>
+<button class="b" id="fire">FOGO</button><button class="b" id="gun">Pistola</button><button class="b" id="ctr">Centralizar</button>
+<div id="menu"><h1>Drones AR</h1><button id="host">Criar sala</button><input id="code" placeholder="Código" inputmode="numeric" maxlength="4"><button id="join">Entrar</button><p id="msg"></p></div>
+<script>
+const $=i=>document.getElementById(i),P='freydrone-v1-';
+const G=[{n:'Pistola',d:1,cd:250,r:.07},{n:'Escopeta',d:3,cd:900,r:.15}];
+let gi=0,last=0,drones=[],score=0,conns=[],host=false,up=null,o=null,off=0,room='',nid=1,flash=0,status='';
+async function perms(){
+ if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission){if(await DeviceOrientationEvent.requestPermission()!='granted')throw Error('Libera o sensor de movimento')}
+ const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});$('v').srcObject=s;await $('v').play();
+ addEventListener('deviceorientation',e=>{if(e.alpha!=null)o=e});
+}
+function basis(){
+ if(!o)return null;const k=Math.PI/180,a=o.alpha*k,b=o.beta*k,g=o.gamma*k,C=Math.cos,S=Math.sin;
+ let R=[C(a)*C(g)-S(a)*S(b)*S(g),S(a)*C(g)+C(a)*S(b)*S(g),-C(b)*S(g)],
+ U=[-S(a)*C(b),C(a)*C(b),S(b)],
+ F=[-(C(a)*S(g)+S(a)*S(b)*C(g)),-(S(a)*S(g)-C(a)*S(b)*C(g)),-C(b)*C(g)];
+ return{R,U,F}}
+function center(){const B=basis();if(B)off=Math.atan2(B.F[0],B.F[1])}
+function spawn(){return{id:nid++,y:Math.random()*6.28,p:Math.random()*.8-.2,s:(Math.random()-.5)*.8,hp:3}}
+function hit(id,d){const x=drones.find(q=>q.id==id);if(!x)return;x.hp-=d;if(x.hp<=0){drones.splice(drones.indexOf(x),1);score++}}
+function go(){$('menu').style.display='none';setTimeout(center,800)}
+$('host').onclick=async()=>{try{await perms()}catch(e){return $('msg').textContent=e.message}
+ room=String(1000+Math.random()*9000|0);$('msg').textContent='Criando...';
+ const p=new Peer(P+room);
+ p.on('error',e=>{$('msg').textContent='Erro: '+e.type});
+ p.on('open',()=>{host=true;go();
+  let t0=Date.now();setInterval(()=>{const n=Date.now(),dt=(n-t0)/1000;t0=n;
+   while(drones.length<5)drones.push(spawn());
+   drones.forEach(q=>q.y+=q.s*dt);
+   conns.forEach(c=>c.open&&c.send({drones,score}))},60)});
+ p.on('connection',c=>{conns.push(c);
+  c.on('data',m=>hit(m.id,m.d==3?3:1));
+  c.on('close',()=>conns=conns.filter(x=>x!=c))});
+};
+$('join').onclick=async()=>{try{await perms()}catch(e){return $('msg').textContent=e.message}
+ room=$('code').value;$('msg').textContent='Conectando...';
+ const p=new Peer();
+ p.on('error',e=>{$('msg').textContent=e.type=='peer-unavailable'?'Sala não encontrada':'Erro: '+e.type});
+ p.on('open',()=>{up=p.connect(P+room);
+  up.on('open',go);up.on('data',m=>{drones=m.drones;score=m.score});
+  up.on('close',()=>status=' · conexão caiu')});
+};
+$('gun').onclick=()=>{gi^=1;$('gun').textContent=G[gi].n};
+$('ctr').onclick=center;
+let pts=[];
+$('fire').onpointerdown=()=>{const g=G[gi],n=Date.now();if(n-last<g.cd)return;last=n;flash=1;
+ navigator.vibrate&&navigator.vibrate(40);
+ let best=null,bd=g.r;pts.forEach(q=>{if(q.z>bd-1&&1-q.z<g.r*g.r/2){const a=Math.acos(Math.min(1,q.z));if(a<bd){bd=a;best=q.id}}});
+ if(best==null)return;if(host)hit(best,g.d);else up&&up.send({id:best,d:g.d})};
+const c=$('c'),x=c.getContext('2d');
+(function draw(){requestAnimationFrame(draw);
+ const W=c.width=innerWidth,H=c.height=innerHeight,f=H*.85,B=basis();pts=[];
+ if(B)for(const q of drones){const y=q.y+off,w=[Math.sin(y)*Math.cos(q.p),Math.cos(y)*Math.cos(q.p),Math.sin(q.p)],
+  D=v=>v[0]*w[0]+v[1]*w[1]+v[2]*w[2],z=D(B.F);pts.push({id:q.id,z});if(z<.2)continue;
+  const px=W/2+f*D(B.R)/z,py=H/2-f*D(B.U)/z;
+  x.shadowBlur=25;x.shadowColor=x.fillStyle='#22d3ee';x.beginPath();x.arc(px,py,28,0,7);x.fill();
+  x.shadowBlur=0;x.fillStyle='#ef4444';x.beginPath();x.arc(px,py,11,0,7);x.fill();
+  x.fillStyle='#4ade80';x.fillRect(px-28,py-46,56*q.hp/3,6)}
+ x.strokeStyle=flash>.1?'#facc15':'#fff';x.lineWidth=2;x.beginPath();x.arc(W/2,H/2,f*G[gi].r,0,7);x.stroke();flash*=.85;
+ $('hud').textContent=room&&$('menu').style.display=='none'?`Sala ${room} · ${score} abates${host?' · amigos: '+conns.length:''}${status}`:'';
+})();
+</script></body></html>
