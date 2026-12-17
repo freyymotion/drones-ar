@@ -73,17 +73,17 @@
     font-family:'Pirata One',sans-serif;font-size:19px;letter-spacing:.03em}
   #perks button small{display:block;font-family:'Rubik',sans-serif;font-size:12px;color:#f59e0b}
   #perks button:disabled{opacity:.45}
-  #grenade{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(178px + env(safe-area-inset-bottom,0px));z-index:5;border-radius:999px;padding:12px 16px}
-  #chatBtn{position:fixed;left:calc(18px + env(safe-area-inset-left,0px));top:calc(64px + env(safe-area-inset-top,0px));z-index:5;border-radius:999px;padding:10px 14px}
+  #grenade{position:fixed;right:calc(126px + env(safe-area-inset-right,0px));bottom:calc(160px + env(safe-area-inset-bottom,0px));z-index:9;border-radius:50%;width:58px;height:58px;padding:0;font-size:15px}
+  #chatBtn{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));top:calc(58px + env(safe-area-inset-top,0px));z-index:9;border-radius:999px;padding:7px 10px;min-height:0;opacity:.75;font-size:14px}
   #reviveBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:5;border-radius:999px;padding:12px 20px;display:none}
   body.playing #reviveBtn{display:none}
-  #pauseBtn{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));top:calc(64px + env(safe-area-inset-top,0px));z-index:5;border-radius:999px;padding:10px 14px}
+  #pauseBtn{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:calc(58px + env(safe-area-inset-top,0px));z-index:9;border-radius:999px;padding:7px 10px;min-height:0;opacity:.75;font-size:14px}
   #pauseOverlay,#tutorial{position:fixed;inset:0;z-index:20;background:rgba(10,2,2,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#fecaca;text-align:center;padding:20px}
   #pauseOverlay[hidden],#tutorial[hidden]{display:none !important}
   #pauseOverlay h2,#tutorial h2{font-family:'Metal Mania',sans-serif;color:#c1121f;font-size:44px;margin:0;letter-spacing:.1em}
   #pauseOverlay label{display:flex;flex-direction:column;gap:6px;font-weight:700}
   #resumeBtn,#tutorialOk{background:#c1121f;color:#fff;border:0;padding:14px 34px;font-family:'Pirata One',sans-serif;font-size:24px;clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%)}
-  #knife{position:fixed;right:calc(104px + env(safe-area-inset-right,0px));bottom:calc(178px + env(safe-area-inset-bottom,0px));z-index:5;border-radius:999px;padding:12px 16px}
+  #knife{position:fixed;right:calc(36px + env(safe-area-inset-right,0px));bottom:calc(140px + env(safe-area-inset-bottom,0px));z-index:9;border-radius:50%;width:58px;height:58px;padding:0;font-size:20px}
   /* ---------- HUD / controles do jogo ---------- */
   .ingame{display:none}
   body.playing .ingame{display:block}
@@ -93,7 +93,7 @@
   #hud{flex:1;text-align:center;background:rgba(2,6,23,.55);border-radius:14px;padding:8px 10px;font-size:15px;line-height:1.35;min-height:40px}
   #hud b{font-size:17px}
   #hud .combo{color:#facc15;font-weight:800}
-  .b{position:fixed;z-index:4;border:0;color:#fff;border-radius:16px;background:rgba(30,41,59,.85);font-size:16px;padding:14px 16px;min-height:52px}
+  .b{position:fixed;z-index:9;touch-action:none;border:0;color:#fff;border-radius:16px;background:rgba(30,41,59,.85);font-size:16px;padding:14px 16px;min-height:52px}
   #fire{right:18px;bottom:calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:96px;height:96px;border-radius:50%;background:#dc2626;font-weight:800;font-size:18px;padding:0}
   #fire:active{background:#ef4444}
   #gun{right:132px;bottom:calc(96px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));min-width:118px;text-align:left;font-size:14px;padding:10px 14px;min-height:48px}
@@ -142,7 +142,7 @@
 <div id="perks"></div>
 
 <div id="menu">
-  <h1 class="logo">MONSTROS AR <small>v8.20.1</small></h1>
+  <h1 class="logo">MONSTROS AR <small>v8.21</small></h1>
   <nav id="doomMenu">
     <div class="panel" id="panelMain">
       <button id="solo" type="button" class="sel">Jogar Sozinho</button>
@@ -1026,15 +1026,15 @@ function startReload(){
   sfx.reload(); updateGunBtn();
 }
 function switchGun(n){ if (n !== gi) { gi = n; switchAt = now(); updateGunBtn(); } }
-$('gun').onclick = () => {
+$('gun').addEventListener('pointerdown', e => { e.preventDefault();
   const i = owned.indexOf(gi);
   switchGun(owned[(i + 1) % owned.length]);
-};
+});
 $('boxBtn').onclick = () => {
   if (mode === 'host' || mode === 'solo') openBoxFor(null, me.x, me.z);
   else if (up && up.open) up.send({ box:1 });
 };
-$('reload').onclick = startReload;
+$('reload').addEventListener('pointerdown', e => { e.preventDefault(); startReload(); });
 
 let pts = [];   // drones projetados no último frame (pra mira)
 function fire(){
@@ -1135,15 +1135,32 @@ $('tutorialOk').onclick = () => {
   $('tutorial').hidden = true;
   try { localStorage.setItem('monstros-tutorial', '1'); } catch(e){}
 };
-let fireTimer = null;
+let fireTimer = null, fireDrag = null;
 $('fire').addEventListener('pointerdown', e => {
-  e.preventDefault(); fire();
+  e.preventDefault(); e.stopPropagation();
+  try { $('fire').setPointerCapture(e.pointerId); } catch(err){}
+  fireDrag = { id:e.pointerId, x:e.clientX, y:e.clientY };
+  fire();
   clearInterval(fireTimer);
   fireTimer = setInterval(fire, 60);
 });
-const stopFire = () => { clearInterval(fireTimer); fireTimer = null; };
+$('fire').addEventListener('pointermove', e => {
+  if (!fireDrag || e.pointerId !== fireDrag.id) return;
+  dragYaw = wrap(dragYaw + (e.clientX - fireDrag.x) * .005 * sensitivity);
+  dragPitch = Math.max(-1.2, Math.min(1.2, dragPitch - (e.clientY - fireDrag.y) * .005 * sensitivity));
+  fireDrag.x = e.clientX; fireDrag.y = e.clientY;
+});
+const stopFire = e => {
+  if (fireDrag && e && e.pointerId !== fireDrag.id) return;
+  fireDrag = null;
+  clearInterval(fireTimer); fireTimer = null;
+};
 $('fire').addEventListener('pointerup', stopFire);
 $('fire').addEventListener('pointercancel', stopFire);
+// todo botão do jogo responde mesmo com outro dedo no analógico/FOGO
+document.querySelectorAll('.b.ingame').forEach(b => {
+  b.addEventListener('pointerdown', e => e.stopPropagation());
+});
 $('fire').addEventListener('pointerleave', stopFire);
 
 /* ---------------- olhar arrastando (sem sensor) / teclado ---------------- */
@@ -2090,11 +2107,11 @@ function draw(){
     const boss = drones.find(q => q.t === 'boss');
     if (boss) {
       const bw3 = Math.min(560, W * .7), bx = W/2 - bw3/2;
-      ctx.fillStyle = 'rgba(2,6,23,.7)'; ctx.fillRect(bx, 86, bw3, 18);
-      ctx.fillStyle = '#c1121f'; ctx.fillRect(bx + 2, 88, (bw3 - 4) * Math.max(0, boss.hp) / boss.max, 14);
-      ctx.strokeStyle = '#f59e0b'; ctx.strokeRect(bx, 86, bw3, 18);
+      ctx.fillStyle = 'rgba(2,6,23,.7)'; ctx.fillRect(bx, 108, bw3, 16);
+      ctx.fillStyle = '#c1121f'; ctx.fillRect(bx + 2, 110, (bw3 - 4) * Math.max(0, boss.hp) / boss.max, 12);
+      ctx.strokeStyle = '#f59e0b'; ctx.strokeRect(bx, 108, bw3, 16);
       ctx.font = "20px 'Pirata One',sans-serif"; ctx.textAlign = 'center'; ctx.fillStyle = '#fca5a5';
-      ctx.fillText('☠ CHEFÃO ☠', W/2, 82); ctx.textAlign = 'left';
+      ctx.fillText('☠ CHEFÃO ☠', W/2, 104); ctx.textAlign = 'left';
     }
   }
   if (gameOver) {
