@@ -70,13 +70,16 @@
 <button class="b ingame" id="boxBtn" type="button">🎁 Abrir caixa · 300 pts</button>
 
 <div id="menu">
-  <h1>Monstros AR <small style="font-size:15px;color:#38bdf8">v8.5</small></h1>
+  <h1>Monstros AR <small style="font-size:15px;color:#38bdf8">v8.6</small></h1>
   <p class="sub">Ondas de monstros estilo COD Zombies: a cada 10 abates sobe a onda, os bichos ficam mais fortes e aparecem tipos novos. Junta pontos e abre a caixa misteriosa pra pegar arma foda — ou a cara do amigo kkkk.</p>
   <button id="host" type="button">Criar sala</button>
   <div class="row">ou entra numa sala</div>
   <input id="code" placeholder="Código de 4 dígitos" inputmode="numeric" autocomplete="off" maxlength="4">
   <button id="join" type="button">Entrar</button>
   <button id="solo" type="button">Jogar sozinho</button>
+  <button id="musicBtn" type="button" style="background:#7c2d12">🎸 Trilha pesada: ligada</button>
+  <button id="addMusic" type="button" style="background:#334155">🎵 Adicionar minha trilha (arquivo)</button>
+  <input id="musicFile" type="file" accept="audio/*" hidden>
   <p id="msg" aria-live="polite"></p>
   <p class="dica">Sem câmera: o cenário é desenhado estilo Doom. Deita o celular: tela cheia. Arrasta o dedo pra olhar, anda no joystick da esquerda. Caixa misteriosa custa 300 pts. Pra jogar junto, o anfitrião precisa deixar o jogo aberto na tela. Monstros, armas e texturas do Freedoom (projeto de fã, licença BSD) — freedoom.github.io.</p>
 </div>
@@ -137,10 +140,9 @@ let gi = 0, ammo = GUNS.map(g => g.mag), owned = [0, 1], lastShot = 0;
 let lastWave = 1, bannerUntil = 0, toast = '', toastUntil = 0;
 // dançarinos de zueira: rebolam no alto, tiro faz voar gritando
 const DANCER_SPOTS = [
-  { x:0, z:20, kind:'play', nome:'Granny do Quadradinho' },
-  { x:14.1, z:14.1, kind:'poss', nome:'Morena do Rebolão' },
-  { x:-14.1, z:14.1, kind:'troo', nome:'Loira do Slide' },
-  { x:20, z:0, kind:'sarg', nome:'Ruiva do Funk' }
+  { x:0, z:20, row:0, nome:'Morena do Quadradinho' },
+  { x:14.1, z:14.1, row:1, nome:'Loira do Rebolão' },
+  { x:-14.1, z:14.1, row:3, nome:'Ruiva do Funk' }
 ];
 let dancers = DANCER_SPOTS.map((d, i) => ({ ...d, i, y:3.4, vx:0, vy:0, vz:0, flying:0, backAt:0, rot:0 }));
 function resetDancers(){
@@ -237,6 +239,74 @@ function tone(f0, f1, dur, type, vol, delay){
   o.connect(g).connect(AC.destination);
   o.start(t); o.stop(t + dur + .02);
 }
+/* ---------------- trilha pesada ---------------- */
+let musicOn = true, musicTimer = null, musicStep = 0, userTrack = null;
+function noiseBurst(dur, vol, freq){
+  if (!AC) return;
+  const len = Math.max(1, AC.sampleRate * dur);
+  const buf = AC.createBuffer(1, len, AC.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = AC.createBufferSource(); src.buffer = buf;
+  const f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = freq || 1200;
+  const g = AC.createGain(); g.gain.value = vol;
+  src.connect(f); f.connect(g); g.connect(AC.destination); src.start();
+}
+function chug(freq){
+  // guitarra palm-muted: serra grave + distorção simples
+  if (!AC) return;
+  const t = AC.currentTime;
+  const o = AC.createOscillator(), o2 = AC.createOscillator();
+  o.type = 'sawtooth'; o.frequency.value = freq;
+  o2.type = 'square'; o2.frequency.value = freq / 2;
+  const shaper = AC.createWaveShaper();
+  const curve = new Float32Array(256);
+  for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 4); }
+  shaper.curve = curve;
+  const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(.20, t);
+  g.gain.exponentialRampToValueAtTime(.001, t + .16);
+  o.connect(shaper); o2.connect(shaper); shaper.connect(f); f.connect(g); g.connect(AC.destination);
+  o.start(t); o2.start(t); o.stop(t + .18); o2.stop(t + .18);
+}
+const RIFF = [82.4,82.4,98,82.4, 82.4,110,82.4,73.4, 82.4,82.4,98,82.4, 123.5,110,98,73.4]; // Mi menor pesado
+function musicTick(){
+  if (!musicOn || mode === 'menu') return;
+  const st = musicStep % 16;
+  chug(RIFF[st]);
+  if (st % 4 === 0) tone(120, 40, .14, 'sine', .5);          // bumbo
+  if (st % 8 === 4) noiseBurst(.12, .30, 900);                 // caixa
+  if (st % 2 === 0) noiseBurst(.04, .10, 6000);                // chimbal
+  musicStep++;
+}
+function startMusic(){
+  audio();
+  if (userTrack) { userTrack.loop = true; if (musicOn) userTrack.play().catch(() => {}); return; }
+  clearInterval(musicTimer);
+  musicStep = 0;
+  musicTimer = setInterval(musicTick, 60000 / 150 / 2);        // 150 BPM, colcheias
+}
+function stopMusic(){
+  clearInterval(musicTimer); musicTimer = null;
+  if (userTrack) userTrack.pause();
+}
+$('musicBtn').onclick = () => {
+  musicOn = !musicOn;
+  $('musicBtn').textContent = musicOn ? '🎸 Trilha pesada: ligada' : '🎸 Trilha pesada: desligada';
+  if (!musicOn) stopMusic();
+};
+$('addMusic').onclick = () => $('musicFile').click();
+$('musicFile').onchange = e => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  if (userTrack) userTrack.pause();
+  userTrack = new Audio(URL.createObjectURL(file));
+  userTrack.loop = true;
+  $('addMusic').textContent = '🎵 Trilha: ' + file.name.slice(0, 28);
+  musicOn = true;
+  $('musicBtn').textContent = '🎸 Trilha pesada: ligada';
+};
 const sfx = {
   shot:   () => gi === 0 ? tone(720, 160, .09, 'square', .12) : tone(320, 55, .20, 'sawtooth', .20),
   empty:  () => tone(180, 120, .06, 'square', .08),
@@ -469,6 +539,7 @@ function go(){
   $('menu').style.display = 'none';
   document.body.classList.add('playing');
   goFullscreen();
+  if (musicOn) startMusic();
   $('copy').style.display = room ? '' : 'none';
   setTimeout(center, 800);
   requestWake();
@@ -495,6 +566,7 @@ $('leave').onclick = () => {
   cleanupPeer();
   mode = 'menu'; room = ''; status = '';
   document.body.classList.remove('playing');
+  stopMusic();
   $('menu').style.display = 'flex';
   setBusy(false); msg('');
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
@@ -1179,7 +1251,7 @@ function drawDancers(aim, f, horizon, t){
     if (spriteReady(dancersImg)) {
       const frame = Math.floor(t / 110 + d.i * 3) % 8;
       const ww = dw * 39 / 53;
-      ctx.drawImage(dancersImg, frame * 39, d.i * 53, 39, 53, -ww/2, -dh, ww, dh);
+      ctx.drawImage(dancersImg, frame * 39, (d.row || 0) * 53, 39, 53, -ww/2, -dh, ww, dh);
     }
     ctx.imageSmoothingEnabled = true;
     ctx.restore();
