@@ -19,7 +19,7 @@
   button:disabled{opacity:.55;cursor:default}
 
   /* ---------- menu ---------- */
-  #menu{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:30px;background:linear-gradient(rgba(5,2,8,.55),rgba(5,2,8,.82));overflow-y:auto}
+  #menu{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:30px;background:linear-gradient(rgba(3,1,4,.72),rgba(3,1,4,.92));overflow-y:auto}
   #menu h1{margin:0 0 2px;font-size:40px;letter-spacing:.5px}
   #menu .sub{margin:0 0 8px;color:#94a3b8;font-size:15px;line-height:1.45}
   #menu button,#menu input{font-size:18px;padding:15px;border-radius:14px;border:0;background:#2563eb;color:#fff;min-height:54px;width:100%}
@@ -43,10 +43,12 @@
   #menu .logo span{color:transparent}
   #menu .logo small{font-size:14px;letter-spacing:1px;-webkit-text-fill-color:#38bdf8}
   #doomMenu{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
-  #doomMenu button{width:auto;background:none;border:0;padding:5px 10px 5px 44px;min-height:0;
-    font-size:min(6.2vw,30px);font-weight:900;letter-spacing:2px;text-transform:uppercase;color:#dc2626;
-    text-shadow:2px 2px 0 #450a0a,0 0 16px rgba(220,38,38,.35);position:relative;text-align:left}
-  #doomMenu button.sel{color:#fbbf24;text-shadow:2px 2px 0 #451a03,0 0 18px rgba(251,191,36,.5)}
+  #doomMenu .panel{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+  #doomMenu .panel[hidden]{display:none}
+  #menu #doomMenu button{width:auto;background:none;border:0;border-radius:0;padding:5px 10px 5px 44px;min-height:0;
+    font-size:min(6.2vw,30px);font-weight:900;letter-spacing:2px;text-transform:uppercase;color:#991b1b;
+    text-shadow:2px 2px 0 rgba(0,0,0,.9);position:relative;text-align:left}
+  #menu #doomMenu button.sel{color:#d97706;text-shadow:2px 2px 0 rgba(0,0,0,.9),0 0 14px rgba(217,119,6,.35)}
   #doomMenu button.sel::before{content:'💀';position:absolute;left:0;top:50%;transform:translateY(-52%);font-size:.95em}
   #doomMenu .joinRow{display:flex;align-items:center;gap:8px}
   #doomMenu #code{width:118px;margin-left:44px;padding:7px 10px;font-size:19px;background:rgba(2,6,23,.72);
@@ -106,14 +108,31 @@
   <div class="toca">▶ TOCAR PARA COMEÇAR</div>
 </div>
 <div id="menu">
-  <h1 class="logo">MONSTROS<span>AR</span> <small>v8.8</small></h1>
+  <h1 class="logo">MONSTROS AR <small>v8.9</small></h1>
   <nav id="doomMenu">
-    <button id="solo" type="button" class="sel">Jogar Sozinho</button>
-    <button id="host" type="button">Criar Sala</button>
-    <div class="joinRow">
-      <input id="code" placeholder="CÓDIGO" inputmode="numeric" autocomplete="off" maxlength="4">
-      <button id="join" type="button">Entrar na Sala</button>
+    <div class="panel" id="panelMain">
+      <button id="solo" type="button" class="sel">Jogar Sozinho</button>
+      <button id="goMulti" type="button">Multiplayer</button>
+      <button id="goMusic" type="button">Trilha Sonora</button>
     </div>
+    <div class="panel" id="panelMulti" hidden>
+      <button id="host" type="button" class="sel">Criar Sala</button>
+      <div class="joinRow">
+        <input id="code" placeholder="CÓDIGO" inputmode="numeric" autocomplete="off" maxlength="4">
+        <button id="join" type="button">Entrar na Sala</button>
+      </div>
+      <button type="button" class="back">Voltar</button>
+    </div>
+    <div class="panel" id="panelMusic" hidden>
+      <button id="musicBtn" type="button" class="sel">Trilha Pesada: Ligada</button>
+      <button id="addMusic" type="button">Adicionar Minha Trilha</button>
+      <button type="button" class="back">Voltar</button>
+    </div>
+  </nav>
+  <input id="musicFile" type="file" accept="audio/*" hidden>
+  <p id="msg" aria-live="polite"></p>
+  <p class="dica">Deita o celular: tela cheia. Arrasta pra olhar, analógico pra andar. Caixa misteriosa: 300 pts.</p>
+</div>
     <button id="musicBtn" type="button">Trilha Pesada: Ligada</button>
     <button id="addMusic" type="button">Adicionar Minha Trilha</button>
   </nav>
@@ -338,6 +357,15 @@ function stopMusic(){
   clearInterval(musicTimer); musicTimer = null;
   if (userTrack) userTrack.pause();
 }
+function showPanel(id){
+  ['panelMain','panelMulti','panelMusic'].forEach(x => { $(x).hidden = x !== id; });
+  const first = document.querySelector('#' + id + ' button');
+  document.querySelectorAll('#doomMenu button').forEach(x => x.classList.remove('sel'));
+  if (first) first.classList.add('sel');
+}
+$('goMulti').onclick = () => showPanel('panelMulti');
+$('goMusic').onclick = () => showPanel('panelMusic');
+document.querySelectorAll('#doomMenu .back').forEach(b => { b.onclick = () => showPanel('panelMain'); });
 document.querySelectorAll('#doomMenu button').forEach(b => {
   const sel = () => {
     document.querySelectorAll('#doomMenu button').forEach(x => x.classList.remove('sel'));
