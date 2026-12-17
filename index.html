@@ -44,11 +44,11 @@
   .b{position:fixed;z-index:4;border:0;color:#fff;border-radius:16px;background:rgba(30,41,59,.85);font-size:16px;padding:14px 16px;min-height:52px}
   #fire{right:18px;bottom:calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:96px;height:96px;border-radius:50%;background:#dc2626;font-weight:800;font-size:18px;padding:0}
   #fire:active{background:#ef4444}
-  #gun{left:18px;bottom:calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));min-width:132px;text-align:left}
+  #gun{right:132px;bottom:calc(96px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));min-width:118px;text-align:left;font-size:14px;padding:10px 14px;min-height:48px}
   #gun small{display:block;color:#93c5fd;font-size:13px;margin-top:2px}
-  #reload{left:18px;bottom:calc(102px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));font-size:14px;padding:10px 14px;min-height:44px}
-  #joy{position:fixed;z-index:4;left:20px;bottom:calc(168px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:112px;height:112px;border-radius:50%;background:rgba(2,6,23,.45);border:2px solid rgba(255,255,255,.25);touch-action:none}
-  #joyKnob{position:absolute;left:50%;top:50%;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.35);transform:translate(-50%,-50%)}
+  #reload{right:132px;bottom:calc(36px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));font-size:14px;padding:10px 14px;min-height:44px}
+  #joy{position:fixed;z-index:4;left:26px;bottom:calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:118px;height:118px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.05) 0 58%,rgba(255,255,255,.13) 59% 100%);border:2px solid rgba(255,255,255,.35);touch-action:none;opacity:.55;transition:opacity .15s}
+  #joyKnob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 38% 32%,rgba(255,255,255,.75),rgba(255,255,255,.28));border:2px solid rgba(255,255,255,.5);transform:translate(-50%,-50%)}
   #boxBtn{left:50%;transform:translateX(-50%);bottom:calc(210px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:#7c2d12;font-weight:800;display:none}
   body.playing #boxBtn.show{display:block}
   #ctr{left:50%;transform:translateX(-50%);bottom:calc(140px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));font-size:13px;padding:9px 14px;min-height:40px;background:rgba(0,0,0,.5)}
@@ -64,13 +64,13 @@
 </div>
 <button class="b ingame" id="reload" type="button">Recarregar</button>
 <button class="b ingame" id="gun" type="button">Pistola<small>12 balas</small></button>
-<button class="b ingame" id="ctr" type="button">Centralizar</button>
+
 <button class="b ingame" id="fire" type="button">FOGO</button>
 <div class="ingame" id="joy"><div id="joyKnob"></div></div>
 <button class="b ingame" id="boxBtn" type="button">🎁 Abrir caixa · 300 pts</button>
 
 <div id="menu">
-  <h1>Monstros AR <small style="font-size:15px;color:#38bdf8">v8.2</small></h1>
+  <h1>Monstros AR <small style="font-size:15px;color:#38bdf8">v8.3</small></h1>
   <p class="sub">Ondas de monstros estilo COD Zombies: a cada 10 abates sobe a onda, os bichos ficam mais fortes e aparecem tipos novos. Junta pontos e abre a caixa misteriosa pra pegar arma foda — ou a cara do amigo kkkk.</p>
   <button id="host" type="button">Criar sala</button>
   <div class="row">ou entra numa sala</div>
@@ -123,7 +123,7 @@ const TYPES = {
   cabeca: { hp:5, cor:'#f472b6', raio:30, pts:60, vel:2.8, dmg:13, alt:2.0 },
   boss:   { hp:26,cor:'#ef4444', raio:52, pts:200,vel:1.9, dmg:26, alt:3.1 }
 };
-let waveState = { w:1, interUntil:0 };
+let waveState = { w:1, interUntil:0, quota:10, killed:0 };
 const wave = () => waveState.w;
 const focal = () => Math.max(H * 1.02, W * 0.60);
 const ARENA = 38;   // raio do mundo jogável (metros)
@@ -252,9 +252,10 @@ function spawn(){
   };
 }
 function ensureDrones(){
-  if (now() < waveState.interUntil) return;   // respiro entre ondas: não nasce mais
-  const target = Math.min(3 + wave(), 14);     // sobe aos poucos: onda 1 = 4 bichos
-  while (drones.length < target) drones.push(spawn());
+  if (waveState.interUntil) return;                       // respiro: não nasce mais
+  const cap = Math.min(3 + wave(), 12);                    // quantos vivos ao mesmo tempo
+  const remaining = waveState.quota - waveState.killed;    // quantos ainda faltam na onda
+  while (drones.length < Math.min(cap, remaining)) drones.push(spawn());
 }
 function alivePlayers(){
   const list = [];
@@ -278,12 +279,14 @@ function hurtPlayer(target, dmg, t){
   }
 }
 function stepSim(dt, t){
-  if (!waveState.interUntil && kills >= waveState.w * 10) {
-    waveState.interUntil = t + 30000;          // 30s de respiro pra próxima onda
+  if (!waveState.interUntil && waveState.killed >= waveState.quota && drones.length === 0) {
+    waveState.interUntil = t + 30000;          // matou todos: 30s de respiro
     broadcast();
   }
   if (waveState.interUntil && t >= waveState.interUntil) {
     waveState.w++; waveState.interUntil = 0;
+    waveState.killed = 0;
+    waveState.quota = 8 + waveState.w * 2;     // onda 2 = 12, onda 3 = 14...
     broadcast();
   }
   ensureDrones();
@@ -370,7 +373,7 @@ function applyHit(id, dmg, shooter){
   if (q.hp <= 0) {
     killed = true;
     drones.splice(drones.indexOf(q), 1);
-    kills++;
+    kills++; waveState.killed++;
     combo = now() <= comboUntil ? Math.min(combo + 1, 5) : 1;
     comboUntil = now() + 3000;
     score += (TYPES[q.t] ? TYPES[q.t].pts : 10) * combo;
@@ -412,7 +415,7 @@ function resetRun(){
   drones = []; targetDrones = []; players = []; friendSmooth.clear(); score = 0; kills = 0;
   me = { x:0, z:0, hp:100, deadUntil:0, lastHurt:-9999 };
   combo = 0; comboUntil = 0; nid = 1; status = '';
-  ammo = GUNS.map(g => g.mag); owned = [0, 1]; reloading = -1; gi = 0; lastWave = 1; waveState = { w:1, interUntil:0 }; boxReset();
+  ammo = GUNS.map(g => g.mag); owned = [0, 1]; reloading = -1; gi = 0; lastWave = 1; waveState = { w:1, interUntil:0, quota:10, killed:0 }; boxReset();
   dragYaw = 0; dragPitch = 0; updateGunBtn();
 }
 function go(){
@@ -670,6 +673,7 @@ if (!CanvasRenderingContext2D.prototype.roundRect) {  // navegador antigo
 // Joystick e FOGO têm os dedos deles e não brigam com a câmera.
 canvas.addEventListener('pointerdown', e => {
   if (dragging) return;
+  if (e.clientX <= W * .42 && e.clientY >= H * .30) return;   // essa zona é do analógico
   dragging = { id: e.pointerId, x: e.clientX, y: e.clientY };
 });
 addEventListener('pointermove', e => {
@@ -685,21 +689,39 @@ addEventListener('contextmenu', e => e.preventDefault());
 const keys = {};
 (function(){
   const joy = $('joy'), knob = $('joyKnob');
-  let joyId = null;
+  let joyId = null, baseX = 0, baseY = 0;
   function setKnob(dx, dy){ knob.style.transform = 'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px))'; }
-  joy.addEventListener('pointerdown', e => { joyId = e.pointerId; joy.setPointerCapture(e.pointerId); move(e); e.preventDefault(); });
-  joy.addEventListener('pointermove', e => { if (e.pointerId === joyId) move(e); });
-  function end(e){ if (e.pointerId === joyId) { joyId = null; joyVec = { x:0, y:0 }; setKnob(0, 0); } }
-  joy.addEventListener('pointerup', end);
-  joy.addEventListener('pointercancel', end);
-  function move(e){
-    const r = joy.getBoundingClientRect();
-    let dx = e.clientX - (r.left + r.width/2), dy = e.clientY - (r.top + r.height/2);
-    const d = Math.hypot(dx, dy), max = 40;
+  function place(x, y){
+    joy.style.left = (x - 59) + 'px';
+    joy.style.top = (y - 59) + 'px';
+    joy.style.bottom = 'auto';
+  }
+  function home(){
+    joy.style.left = '26px'; joy.style.top = 'auto';
+    joy.style.bottom = 'calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))';
+    joy.style.opacity = '.55';
+  }
+  addEventListener('pointerdown', e => {
+    if (mode === 'menu' || joyId !== null) return;
+    if (e.clientX > W * .42 || e.clientY < H * .30) return;   // metade esquerda = andar
+    if (e.target !== canvas) return;
+    joyId = e.pointerId; baseX = e.clientX; baseY = e.clientY;
+    place(baseX, baseY); joy.style.opacity = '1'; setKnob(0, 0);
+  });
+  addEventListener('pointermove', e => {
+    if (e.pointerId !== joyId) return;
+    let dx = e.clientX - baseX, dy = e.clientY - baseY;
+    const d = Math.hypot(dx, dy), max = 44;
     if (d > max) { dx *= max/d; dy *= max/d; }
     joyVec = { x: dx/max, y: dy/max };
     setKnob(dx, dy);
-  }
+  });
+  const end = e => {
+    if (e.pointerId !== joyId) return;
+    joyId = null; joyVec = { x:0, y:0 }; setKnob(0, 0); home();
+  };
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
 })();
 addEventListener('keydown', e => {
   keys[e.key.toLowerCase()] = true;
@@ -754,7 +776,7 @@ function updateHud(){
     const friends = mode === 'host' ? conns.filter(c => c.open).length : 0;
     let st = status;
     if (mode === 'guest' && now() - lastStateAt > 3000) st = ' · sem sinal do anfitrião…';
-    html = '🌊 Onda <b>' + wave() + '</b> · ❤ <b>' + Math.max(0, Math.round(me.hp)) + '</b> · ' + (room ? 'Sala <b>' + room + '</b> · ' : '') +
+    html = '🌊 Onda <b>' + wave() + '</b> (faltam ' + Math.max(0, waveState.quota - waveState.killed) + ') · ❤ <b>' + Math.max(0, Math.round(me.hp)) + '</b> · ' + (room ? 'Sala <b>' + room + '</b> · ' : '') +
       '<b>' + score + '</b> pts · ' + kills + ' abates' +
       (combo > 1 ? ' · <span class="combo">COMBO x' + combo + '</span>' : '') +
       (mode === 'host' ? ' · amigos: ' + friends : '') + st;
