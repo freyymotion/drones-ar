@@ -19,7 +19,7 @@
   button:disabled{opacity:.55;cursor:default}
 
   /* ---------- menu ---------- */
-  #menu{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:30px;background:#0b1020;overflow-y:auto}
+  #menu{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:30px;background:linear-gradient(rgba(5,2,8,.55),rgba(5,2,8,.82));overflow-y:auto}
   #menu h1{margin:0 0 2px;font-size:40px;letter-spacing:.5px}
   #menu .sub{margin:0 0 8px;color:#94a3b8;font-size:15px;line-height:1.45}
   #menu button,#menu input{font-size:18px;padding:15px;border-radius:14px;border:0;background:#2563eb;color:#fff;min-height:54px;width:100%}
@@ -30,6 +30,11 @@
   #menu .row::before,#menu .row::after{content:"";flex:1;height:1px;background:#1e293b}
   #msg{margin:2px 0 0;min-height:44px;color:#fbbf24;font-size:15px;line-height:1.45}
   #menu .dica{margin:0;color:#64748b;font-size:13px;line-height:1.5}
+  #splash{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:radial-gradient(ellipse at 50% 65%,rgba(124,45,18,.35),rgba(3,1,5,.88) 70%);text-align:center;padding:24px;cursor:pointer}
+  #splash h1{margin:0;font-size:min(17vw,92px);letter-spacing:2px;color:#fca5a5;text-shadow:0 4px 0 #7f1d1d,0 10px 34px rgba(220,38,38,.65);animation:pulso 1.6s ease-in-out infinite}
+  #splash .sub{margin:0;color:#fecaca;font-size:16px}
+  #splash .toca{margin-top:26px;font-size:20px;font-weight:900;color:#fff;background:#dc2626;padding:16px 34px;border-radius:999px;animation:pulso 1s ease-in-out infinite}
+  @keyframes pulso{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
   @media (min-width:640px){#menu{align-items:center}#menu>*,#menu button,#menu input{width:min(420px,100%)}}
 
   /* ---------- HUD / controles do jogo ---------- */
@@ -69,8 +74,13 @@
 <div class="ingame" id="joy"><div id="joyKnob"></div></div>
 <button class="b ingame" id="boxBtn" type="button">🎁 Abrir caixa · 300 pts</button>
 
+<div id="splash">
+  <h1>MONSTROS AR</h1>
+  <p class="sub">ondas de monstros · caixa misteriosa · dançarinas de zueira</p>
+  <div class="toca">▶ TOCAR PARA COMEÇAR</div>
+</div>
 <div id="menu">
-  <h1>Monstros AR <small style="font-size:15px;color:#38bdf8">v8.6</small></h1>
+  <h1>Monstros AR <small style="font-size:15px;color:#38bdf8">v8.7</small></h1>
   <p class="sub">Ondas de monstros estilo COD Zombies: a cada 10 abates sobe a onda, os bichos ficam mais fortes e aparecem tipos novos. Junta pontos e abre a caixa misteriosa pra pegar arma foda — ou a cara do amigo kkkk.</p>
   <button id="host" type="button">Criar sala</button>
   <div class="row">ou entra numa sala</div>
@@ -272,7 +282,7 @@ function chug(freq){
 }
 const RIFF = [82.4,82.4,98,82.4, 82.4,110,82.4,73.4, 82.4,82.4,98,82.4, 123.5,110,98,73.4]; // Mi menor pesado
 function musicTick(){
-  if (!musicOn || mode === 'menu') return;
+  if (!musicOn) return;
   const st = musicStep % 16;
   chug(RIFF[st]);
   if (st % 4 === 0) tone(120, 40, .14, 'sine', .5);          // bumbo
@@ -291,21 +301,51 @@ function stopMusic(){
   clearInterval(musicTimer); musicTimer = null;
   if (userTrack) userTrack.pause();
 }
+$('splash').addEventListener('pointerdown', () => {
+  $('splash').style.display = 'none';
+  audio();
+  if (musicOn) startMusic();
+}, { once: true });
 $('musicBtn').onclick = () => {
   musicOn = !musicOn;
   $('musicBtn').textContent = musicOn ? '🎸 Trilha pesada: ligada' : '🎸 Trilha pesada: desligada';
   if (!musicOn) stopMusic();
 };
 $('addMusic').onclick = () => $('musicFile').click();
+function idbTrack(mode, value){
+  return new Promise(resolve => {
+    try {
+      const req = indexedDB.open('monstros-ar', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('kv');
+      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction('kv', mode === 'put' ? 'readwrite' : 'readonly');
+        const store = tx.objectStore('kv');
+        const op = mode === 'put' ? store.put(value, 'trilha') : store.get('trilha');
+        op.onsuccess = () => resolve(op.result || null);
+        op.onerror = () => resolve(null);
+      };
+    } catch(e) { resolve(null); }
+  });
+}
+function setUserTrack(blob, name){
+  if (userTrack) userTrack.pause();
+  userTrack = new Audio(URL.createObjectURL(blob));
+  userTrack.loop = true;
+  $('addMusic').textContent = '🎵 Trilha: ' + String(name || 'minha música').slice(0, 28);
+}
+idbTrack('get').then(saved => {
+  if (saved && saved.blob) setUserTrack(saved.blob, saved.name);
+});
 $('musicFile').onchange = e => {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
-  if (userTrack) userTrack.pause();
-  userTrack = new Audio(URL.createObjectURL(file));
-  userTrack.loop = true;
-  $('addMusic').textContent = '🎵 Trilha: ' + file.name.slice(0, 28);
+  setUserTrack(file, file.name);
+  idbTrack('put', { blob: file, name: file.name });
   musicOn = true;
   $('musicBtn').textContent = '🎸 Trilha pesada: ligada';
+  startMusic();
 };
 const sfx = {
   shot:   () => gi === 0 ? tone(720, 160, .09, 'square', .12) : tone(320, 55, .20, 'sawtooth', .20),
@@ -566,7 +606,7 @@ $('leave').onclick = () => {
   cleanupPeer();
   mode = 'menu'; room = ''; status = '';
   document.body.classList.remove('playing');
-  stopMusic();
+  if (musicOn) startMusic();
   $('menu').style.display = 'flex';
   setBusy(false); msg('');
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
@@ -1535,7 +1575,16 @@ function draw(){
   const t = now();
   const dt = Math.min(.05, (t - lastFrame) / 1000);
   lastFrame = t;
-  if (mode === 'menu') { ctx.clearRect(0, 0, W, H); return; }
+  if (mode === 'menu') {
+    dragYaw = wrap(t / 9000); dragPitch = .02;
+    drawScene(t);
+    const f = focal(), aim = myAim();
+    const horizon = Math.max(H * .12, Math.min(H * .88, H/2 + Math.tan(aim.p) * f));
+    pts = [];
+    drawProps(aim, f, horizon, t);
+    drawDancers(aim, f, horizon, t);
+    return;
+  }
 
   keyLook(dt);
   stepLocal(dt);
