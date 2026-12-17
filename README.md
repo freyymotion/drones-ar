@@ -15,3 +15,7 @@ sob licença BSD de 3 cláusulas — https://freedoom.github.io
 Texto da licença em `LICENSE-freedoom.txt`.
 
 - Dançarinas de zueira: "Dancing Girl Sprites" de ansimuz (CC0), via OpenGameArt.
+- Riff Tri-Tachyon: Ellary / Tri-Tachyon (CC-BY 4.0), via OpenGameArt.
+- Boss Battle Metal: nene (CC0) · Dark Forces Loop: Pro Sensory (CC0), via OpenGameArt.
+- Risada da caixa misteriosa: AntumDeluge (CC0), via OpenGameArt.
+- Multiplayer: PeerJS / WebRTC.
