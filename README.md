@@ -13,3 +13,5 @@ tocam em **Centralizar** olhando pra mesma direção ao entrar.
 Monstros, armas e texturas do **Freedoom** (projeto de fã estilo Doom),
 sob licença BSD de 3 cláusulas — https://freedoom.github.io
 Texto da licença em `LICENSE-freedoom.txt`.
+
+- Dançarinas de zueira: "Dancing Girl Sprites" de ansimuz (CC0), via OpenGameArt.
