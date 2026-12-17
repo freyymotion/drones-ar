@@ -168,7 +168,7 @@ setTimeout(function(){var l=document.getElementById('loading'); if(l) l.remove()
 
 <div id="loading">DOMAR <small style="font-size:22px">frey</small><small>carregando o inferno…</small></div>
 <div id="menu">
-  <h1 class="logo">DOMAR <small>frey · v9.3</small></h1>
+  <h1 class="logo">DOMAR <small>frey · v9.4</small></h1>
   <nav id="doomMenu">
     <div class="panel" id="panelMain">
       <button id="solo" type="button" class="sel">Sobrevivência</button>
@@ -768,10 +768,10 @@ function stepSim(dt, t){
     if (currentMap + 1 < MAPS.length && meta.maps < currentMap + 2) { meta.maps = currentMap + 2; saveMeta(); }
     meta.coins += 100; saveMeta();
     toast = '🏆 FASE COMPLETA! +100🪙' + (currentMap + 1 < MAPS.length ? ' Novo mapa liberado!' : ' Tu zerou a campanha!');
-    toastUntil = t + 6000; gameMode = 'sobrevivencia'; waveState.interUntil = t + 30000;
+    toastUntil = t + 6000; gameMode = 'sobrevivencia'; waveState.interUntil = t + Math.min(20000, 4000 + waveState.w * 2000);
   }
   if (!waveState.interUntil && waveState.killed >= waveState.quota && drones.length === 0) {
-    waveState.interUntil = t + 30000;          // matou todos: 30s de respiro
+    waveState.interUntil = t + Math.min(20000, 4000 + waveState.w * 2000);          // matou todos: 30s de respiro
     broadcast();
   }
   if (waveState.interUntil && t >= waveState.interUntil) {
