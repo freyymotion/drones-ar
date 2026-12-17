@@ -70,7 +70,7 @@
 <button class="b ingame" id="boxBtn" type="button">🎁 Abrir caixa · 300 pts</button>
 
 <div id="menu">
-  <h1>Monstros AR <small style="font-size:15px;color:#38bdf8">v8.1</small></h1>
+  <h1>Monstros AR <small style="font-size:15px;color:#38bdf8">v8.2</small></h1>
   <p class="sub">Ondas de monstros estilo COD Zombies: a cada 10 abates sobe a onda, os bichos ficam mais fortes e aparecem tipos novos. Junta pontos e abre a caixa misteriosa pra pegar arma foda — ou a cara do amigo kkkk.</p>
   <button id="host" type="button">Criar sala</button>
   <div class="row">ou entra numa sala</div>
@@ -650,22 +650,38 @@ function fire(){
   if (mode === 'guest') { if (up && up.open) { try { up.send({ id: best, d: g.d }); } catch(e){} } }
   else applyHit(best, g.d, null);
 }
-$('fire').addEventListener('pointerdown', e => { e.preventDefault(); fire(); });
+let fireTimer = null;
+$('fire').addEventListener('pointerdown', e => {
+  e.preventDefault(); fire();
+  clearInterval(fireTimer);
+  fireTimer = setInterval(fire, 60);
+});
+const stopFire = () => { clearInterval(fireTimer); fireTimer = null; };
+$('fire').addEventListener('pointerup', stopFire);
+$('fire').addEventListener('pointercancel', stopFire);
+$('fire').addEventListener('pointerleave', stopFire);
 
 /* ---------------- olhar arrastando (sem sensor) / teclado ---------------- */
 const canvas = $('c'), ctx = canvas.getContext('2d');
 if (!CanvasRenderingContext2D.prototype.roundRect) {  // navegador antigo
   CanvasRenderingContext2D.prototype.roundRect = function(x,y,w,h){ this.rect(x,y,w,h); return this; };
 }
-canvas.addEventListener('pointerdown', e => { dragging = { x: e.clientX, y: e.clientY }; });
+// olhar arrastando: só UM dedo manda (o primeiro que encostou no canvas).
+// Joystick e FOGO têm os dedos deles e não brigam com a câmera.
+canvas.addEventListener('pointerdown', e => {
+  if (dragging) return;
+  dragging = { id: e.pointerId, x: e.clientX, y: e.clientY };
+});
 addEventListener('pointermove', e => {
-  if (!dragging || mode === 'menu') return;
+  if (!dragging || e.pointerId !== dragging.id || mode === 'menu') return;
   dragYaw = wrap(dragYaw + (e.clientX - dragging.x) * .005);
   dragPitch = Math.max(-1.2, Math.min(1.2, dragPitch - (e.clientY - dragging.y) * .005));
-  dragging = { x: e.clientX, y: e.clientY };
+  dragging.x = e.clientX; dragging.y = e.clientY;
 });
-addEventListener('pointerup', () => { dragging = null; });
-addEventListener('pointercancel', () => { dragging = null; });
+const endDrag = e => { if (dragging && e.pointerId === dragging.id) dragging = null; };
+addEventListener('pointerup', endDrag);
+addEventListener('pointercancel', endDrag);
+addEventListener('contextmenu', e => e.preventDefault());
 const keys = {};
 (function(){
   const joy = $('joy'), knob = $('joyKnob');
