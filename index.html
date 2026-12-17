@@ -67,7 +67,7 @@
 <button class="b ingame" id="fire" type="button">FOGO</button>
 
 <div id="menu">
-  <h1>Drones AR <small style="font-size:15px;color:#38bdf8">v4.1</small></h1>
+  <h1>Drones AR <small style="font-size:15px;color:#38bdf8">v4.2</small></h1>
   <p class="sub">Mira no drone e atira. Cria uma sala e passa o código (ou o link) pro amigo entrar — vocês se veem mirando no mesmo mundo.</p>
   <button id="host" type="button">Criar sala</button>
   <div class="row">ou entra numa sala</div>
@@ -647,7 +647,7 @@ function drawWeaponSprite(t){
   ctx.translate(x + dw * .78, y + dh);
   ctx.rotate(dip * .30);
   ctx.translate(-dw * .78, -dh);
-  ctx.drawImage(weaponImg, frame * 320, gi * 180, 320, 180, x, y, dw, dh);
+  ctx.drawImage(weaponImg, frame * 320, gi * 180, 320, 180, 0, 0, dw, dh);
   ctx.restore();
   if (reloadP >= 0) {
     // carregador/cartucho caindo durante a recarga
