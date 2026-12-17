@@ -588,81 +588,118 @@ function updateHud(){
 function drawDrone(px, py, q, T, t){
   const r = T.raio, tilt = Math.max(-.35, Math.min(.35, (q.s || 0) * .45));
   ctx.save(); ctx.translate(px, py); ctx.rotate(tilt);
-  // sombra suave embaixo
-  ctx.fillStyle = 'rgba(2,6,23,.35)';
-  ctx.beginPath(); ctx.ellipse(0, r*1.25, r*1.1, r*.22, 0, 0, 7); ctx.fill();
-  // braços + motores + hélices
-  const hubs = [[-1.25,-.62],[1.25,-.62],[-1.05,.55],[1.05,.55]];
-  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = Math.max(4, r*.22); ctx.lineCap = 'round';
+  ctx.fillStyle = 'rgba(2,6,23,.40)';
+  ctx.beginPath(); ctx.ellipse(0, r*1.35, r*1.25, r*.24, 0, 0, 7); ctx.fill();
+  const hubs = [[-1.35,-.68],[1.35,-.68],[-1.12,.58],[1.12,.58]];
+  // braços afunilados de carbono
   for (const [hx,hy] of hubs) {
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(hx*r, hy*r); ctx.stroke();
+    const x = hx*r, y = hy*r, a = Math.atan2(y, x), pxn = Math.cos(a+Math.PI/2), pyn = Math.sin(a+Math.PI/2);
+    ctx.fillStyle = '#111827';
+    ctx.beginPath();
+    ctx.moveTo(pxn*r*.20, pyn*r*.20); ctx.lineTo(x + pxn*r*.11, y + pyn*r*.11);
+    ctx.lineTo(x - pxn*r*.11, y - pyn*r*.11); ctx.lineTo(-pxn*r*.20, -pyn*r*.20);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(148,163,184,.35)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(x, y); ctx.stroke();
   }
   hubs.forEach(([hx,hy], i) => {
-    const x = hx*r, y = hy*r, pr = r*.62;
-    ctx.fillStyle = 'rgba(226,232,240,.16)';           // disco borrado da hélice
+    const x = hx*r, y = hy*r, pr = r*.68;
+    ctx.fillStyle = 'rgba(203,213,225,.13)';
     ctx.beginPath(); ctx.ellipse(x, y, pr, pr*.30, 0, 0, 7); ctx.fill();
-    const a = t/9 + i*1.7 + q.id;                       // pá girando
-    ctx.strokeStyle = 'rgba(241,245,249,.85)'; ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(226,232,240,.28)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(x, y, pr, pr*.30, 0, 0, 7); ctx.stroke();
+    const a = t/8 + i*1.7 + q.id;
+    ctx.strokeStyle = 'rgba(248,250,252,.9)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(x - Math.cos(a)*pr, y - Math.sin(a)*pr*.30);
     ctx.lineTo(x + Math.cos(a)*pr, y + Math.sin(a)*pr*.30);
     ctx.stroke();
-    ctx.fillStyle = '#0f172a';                          // motor
-    ctx.beginPath(); ctx.arc(x, y, r*.20, 0, 7); ctx.fill();
+    // motor cilíndrico
+    const mg = ctx.createLinearGradient(x-r*.2, y, x+r*.2, y);
+    mg.addColorStop(0,'#020617'); mg.addColorStop(.5,'#475569'); mg.addColorStop(1,'#020617');
+    ctx.fillStyle = mg;
+    ctx.beginPath(); ctx.roundRect(x-r*.20, y-r*.10, r*.40, r*.30, 4); ctx.fill();
     ctx.fillStyle = T.cor;
-    ctx.beginPath(); ctx.arc(x, y, r*.09, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y-r*.08, r*.08, 0, 7); ctx.fill();
   });
-  // perninhas
-  ctx.strokeStyle = '#334155'; ctx.lineWidth = Math.max(3, r*.14);
+  // trem de pouso
+  ctx.strokeStyle = '#1f2937'; ctx.lineWidth = Math.max(3, r*.13); ctx.lineCap = 'round';
   for (const sx of [-1,1]) {
-    ctx.beginPath(); ctx.moveTo(sx*r*.45, r*.45); ctx.lineTo(sx*r*.62, r*1.05); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx*r*.42, r*.42); ctx.lineTo(sx*r*.58, r*1.08);
+    ctx.lineTo(sx*r*.30, r*1.08); ctx.stroke();
   }
-  // corpo
-  const grad = ctx.createLinearGradient(0, -r*.7, 0, r*.7);
-  grad.addColorStop(0, '#475569'); grad.addColorStop(.45, '#1e293b'); grad.addColorStop(1, '#0b1120');
+  // corpo angular com placa superior
+  const grad = ctx.createLinearGradient(0, -r*.75, 0, r*.75);
+  grad.addColorStop(0, '#5b6b82'); grad.addColorStop(.35, '#273449');
+  grad.addColorStop(.72, '#111a2b'); grad.addColorStop(1, '#050a16');
   ctx.fillStyle = grad;
-  ctx.beginPath(); ctx.ellipse(0, 0, r*1.02, r*.66, 0, 0, 7); ctx.fill();
-  ctx.strokeStyle = T.cor; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.ellipse(0, -r*.08, r*1.02, r*.58, 0, Math.PI*1.08, Math.PI*1.92); ctx.stroke();
-  if (q.t === 'tanque') {                               // blindagem extra
-    ctx.fillStyle = 'rgba(192,132,252,.35)';
-    ctx.beginPath(); ctx.ellipse(0, -r*.34, r*.72, r*.30, 0, 0, 7); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-r*1.02, -r*.18); ctx.lineTo(-r*.72, -r*.62); ctx.lineTo(r*.72, -r*.62);
+  ctx.lineTo(r*1.02, -r*.18); ctx.lineTo(r*.82, r*.48); ctx.lineTo(r*.38, r*.68);
+  ctx.lineTo(-r*.38, r*.68); ctx.lineTo(-r*.82, r*.48);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(2,6,23,.8)'; ctx.lineWidth = 2; ctx.stroke();
+  // placa de carbono + linhas de painel
+  ctx.fillStyle = 'rgba(15,23,42,.85)';
+  ctx.beginPath();
+  ctx.moveTo(-r*.66,-r*.56); ctx.lineTo(r*.66,-r*.56); ctx.lineTo(r*.86,-r*.20); ctx.lineTo(-r*.86,-r*.20);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(148,163,184,.22)'; ctx.lineWidth = 1;
+  for (let i=-3;i<=3;i++){ ctx.beginPath(); ctx.moveTo(i*r*.22,-r*.56); ctx.lineTo(i*r*.27,-r*.20); ctx.stroke(); }
+  ctx.fillStyle = T.cor; ctx.fillRect(-r*.86, -r*.20, r*1.72, Math.max(2, r*.07));
+  if (q.t === 'tanque') {
+    ctx.fillStyle = 'rgba(168,85,247,.38)';
+    ctx.beginPath(); ctx.moveTo(-r*.95,-r*.05); ctx.lineTo(-r*.55,-r*.05); ctx.lineTo(-r*.62,r*.52); ctx.lineTo(-r*.88,r*.42); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(r*.95,-r*.05); ctx.lineTo(r*.55,-r*.05); ctx.lineTo(r*.62,r*.52); ctx.lineTo(r*.88,r*.42); ctx.closePath(); ctx.fill();
   }
-  // câmera/gimbal na frente
-  ctx.fillStyle = '#020617';
-  ctx.beginPath(); ctx.arc(0, r*.30, r*.34, 0, 7); ctx.fill();
-  ctx.fillStyle = '#ef4444';
-  ctx.beginPath(); ctx.arc(0, r*.30, r*.17, 0, 7); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,.9)';
-  ctx.beginPath(); ctx.arc(-r*.06, r*.23, r*.05, 0, 7); ctx.fill();
-  // LEDs piscando nas pontas
+  // sensores frontais
+  for (const sx of [-1,1]) {
+    ctx.fillStyle = '#020617';
+    ctx.beginPath(); ctx.arc(sx*r*.52, r*.10, r*.16, 0, 7); ctx.fill();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.arc(sx*r*.52, r*.10, r*.07, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.beginPath(); ctx.arc(sx*r*.49, r*.06, r*.025, 0, 7); ctx.fill();
+  }
+  // gimbal + lente de vidro
+  ctx.fillStyle = '#030712';
+  ctx.beginPath(); ctx.roundRect(-r*.34, r*.18, r*.68, r*.52, r*.16); ctx.fill();
+  const lens = ctx.createRadialGradient(-r*.08, r*.34, 2, 0, r*.44, r*.30);
+  lens.addColorStop(0,'#fecaca'); lens.addColorStop(.35,'#dc2626'); lens.addColorStop(.75,'#450a0a'); lens.addColorStop(1,'#000');
+  ctx.fillStyle = lens;
+  ctx.beginPath(); ctx.arc(0, r*.44, r*.26, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.95)';
+  ctx.beginPath(); ctx.arc(-r*.09, r*.35, r*.045, 0, 7); ctx.fill();
+  // respiros laterais
+  ctx.strokeStyle = 'rgba(2,6,23,.75)'; ctx.lineWidth = 2;
+  for (const sx of [-1,1]) for (let i=0;i<3;i++) {
+    ctx.beginPath(); ctx.moveTo(sx*r*.72, r*(.02+i*.14)); ctx.lineTo(sx*r*.90, r*(.02+i*.14)); ctx.stroke();
+  }
   const blink = Math.sin(t/180 + q.id*2) > 0;
   ctx.fillStyle = blink ? '#f87171' : '#7f1d1d';
-  ctx.beginPath(); ctx.arc(-r*1.25, -r*.62, 3.5, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(-r*1.35, -r*.68, 4, 0, 7); ctx.fill();
   ctx.fillStyle = blink ? '#14532d' : '#4ade80';
-  ctx.beginPath(); ctx.arc(r*1.25, -r*.62, 3.5, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(r*1.35, -r*.68, 4, 0, 7); ctx.fill();
   ctx.restore();
-  // dano: fumaça e faísca
   if (q.hp < (q.max || 3)) {
-    for (let i = 0; i < 3; i++) {
-      const ph = ((t/650) + i/3 + (q.id % 7)/7) % 1;
-      ctx.fillStyle = 'rgba(100,116,139,' + (.38*(1-ph)) + ')';
+    for (let i = 0; i < 4; i++) {
+      const ph = ((t/650) + i/4 + (q.id % 7)/7) % 1;
+      ctx.fillStyle = 'rgba(71,85,105,' + (.42*(1-ph)) + ')';
       ctx.beginPath();
-      ctx.arc(px + Math.sin(ph*7 + q.id)*r*.3, py - r*.5 - ph*r*1.5, r*.22 + ph*r*.4, 0, 7);
+      ctx.arc(px + Math.sin(ph*7 + q.id)*r*.35, py - r*.55 - ph*r*1.6, r*.22 + ph*r*.45, 0, 7);
       ctx.fill();
     }
-    if (Math.sin(t/47 + q.id*9) > .86) {
+    if (Math.sin(t/47 + q.id*9) > .84) {
       ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(px - r*.3, py - r*.2); ctx.lineTo(px + r*.1, py - r*.55); ctx.lineTo(px + r*.35, py - r*.3);
+      ctx.moveTo(px - r*.35, py - r*.2); ctx.lineTo(px + r*.05, py - r*.6); ctx.lineTo(px + r*.4, py - r*.3);
       ctx.stroke();
     }
   }
-  // barra de HP
-  const bw = r * 2.2;
-  ctx.fillStyle = 'rgba(2,6,23,.6)'; ctx.fillRect(px - bw/2, py - r - 24, bw, 6);
+  const bw = r * 2.4;
+  ctx.fillStyle = 'rgba(2,6,23,.65)'; ctx.fillRect(px - bw/2, py - r - 28, bw, 6);
   ctx.fillStyle = '#4ade80';
-  ctx.fillRect(px - bw/2, py - r - 24, bw * Math.max(0, q.hp) / (q.max || 3), 6);
+  ctx.fillRect(px - bw/2, py - r - 28, bw * Math.max(0, q.hp) / (q.max || 3), 6);
 }
 
 /* ---------------- amigo no mundo (onde ele mira) ---------------- */
@@ -741,83 +778,134 @@ function drawFriends(B, f, t, arrows){
 
 /* ---------------- arma na tela (viewmodel) ---------------- */
 function drawWeapon(t){
-  const g = GUNS[gi];
-  const scale = Math.max(.78, Math.min(1.2, Math.min(W, H) / 400));
+  const scale = Math.max(.82, Math.min(1.25, Math.min(W, H) / 360));
   const swayX = Math.sin(t/620) * 4, swayY = Math.cos(t/480) * 3;
   const recoil = Math.max(0, 1 - (t - recoilAt) / 190);
   const switchDip = Math.max(0, 1 - (t - switchAt) / 240);
   let reloadP = -1;
   if (reloading === gi) reloadP = Math.min(1, (t - reloadStart) / Math.max(1, reloadUntil - reloadStart));
-  const tilt = reloadP < 0 ? 0 : Math.sin(Math.min(1, reloadP) * Math.PI) * .85;
-  const x0 = W/2 + 64*scale + swayX, y0 = H - 128*scale + swayY + switchDip*90*scale + recoil*16*scale;
+  const tilt = reloadP < 0 ? 0 : Math.sin(reloadP * Math.PI) * .38;
+  const x0 = W - 92*scale + swayX + recoil*22*scale;
+  const y0 = H - 176*scale + swayY + switchDip*110*scale + recoil*10*scale;
 
   ctx.save();
   ctx.translate(x0, y0);
-  ctx.rotate(-.10 - recoil*.13 + tilt*.55);
+  ctx.rotate(-.16 - recoil*.10 + tilt);
   ctx.scale(scale, scale);
+  ctx.fillStyle = 'rgba(2,6,23,.35)';
+  ctx.beginPath(); ctx.ellipse(-58, 92, 105, 13, 0, 0, 7); ctx.fill();
 
-  const metal = ctx.createLinearGradient(0, -170, 0, 30);
-  metal.addColorStop(0, '#64748b'); metal.addColorStop(.4, '#1f2937'); metal.addColorStop(1, '#030712');
-  const gripC = gi === 0 ? '#7c4a21' : '#5b3a1a';
+  const metal = ctx.createLinearGradient(0, -112, 0, 10);
+  metal.addColorStop(0, '#7d8ca3'); metal.addColorStop(.28, '#334155');
+  metal.addColorStop(.62, '#111827'); metal.addColorStop(1, '#030712');
+  const wood = ctx.createLinearGradient(0, -80, 0, 80);
+  wood.addColorStop(0, '#a16207'); wood.addColorStop(.5, '#713f12'); wood.addColorStop(1, '#3f2205');
+  const skin = ctx.createLinearGradient(0, -30, 0, 80);
+  skin.addColorStop(0, '#f3c79b'); skin.addColorStop(1, '#c47f4e');
+
+  function fingers(x, y, ang){
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = skin;
+      ctx.beginPath(); ctx.roundRect(-34, i*17, 52 - i*3, 14, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(120,53,15,.45)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,237,213,.85)';
+      ctx.beginPath(); ctx.ellipse(-29, i*17 + 7, 5, 4, 0, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+  }
 
   if (gi === 0) {
-    // pistola: ferrolho, cano, mira, gatilho, empunhadura
-    ctx.fillStyle = metal;
-    ctx.beginPath(); ctx.roundRect(-17, -150, 34, 92, 7); ctx.fill();
-    ctx.fillStyle = '#0b1120'; ctx.fillRect(-17, -150, 34, 12);
-    ctx.fillStyle = '#e5e7eb'; ctx.fillRect(-2.5, -162, 5, 13);       // mira dianteira
-    ctx.fillStyle = '#111827'; ctx.fillRect(-14, -66, 28, 16);        // armação
-    ctx.strokeStyle = '#111827'; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(2, -42, 13, .2, Math.PI*1.15); ctx.stroke();  // guarda-mato
-    const magDrop = reloadP < 0 ? 0 : (reloadP < .45 ? reloadP/.45*46 : reloadP < .65 ? 46 : (1-reloadP)/.35*46);
-    ctx.save(); ctx.translate(0, magDrop);                              // carregador saindo/entrando
-    ctx.fillStyle = '#374151';
-    ctx.beginPath(); ctx.roundRect(-13, -6, 26, 34, 5); ctx.fill();
+    const rack = reloadP < 0 ? 0 : Math.sin(Math.max(0, reloadP - .55) / .45 * Math.PI) * 22;
+    // empunhadura + carregador (atrás dos dedos)
+    ctx.save(); ctx.rotate(.20);
+    const magDrop = reloadP < 0 ? 0 : (reloadP < .4 ? reloadP/.4*58 : reloadP < .62 ? 58 : (1-reloadP)/.38*58);
+    ctx.save(); ctx.translate(0, magDrop);
+    ctx.fillStyle = '#1f2937'; ctx.beginPath(); ctx.roundRect(-4, 48, 34, 42, 5); ctx.fill();
+    ctx.fillStyle = '#0b1120'; ctx.fillRect(-8, 84, 42, 10);
     ctx.restore();
-    ctx.save(); ctx.rotate(.16);
-    ctx.fillStyle = gripC;
-    ctx.beginPath(); ctx.roundRect(-15, -52, 31, 62, 9); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2;
-    for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-13, -38 + i*13); ctx.lineTo(14, -44 + i*13); ctx.stroke(); }
+    const grip = ctx.createLinearGradient(-10, -30, 42, 70);
+    grip.addColorStop(0,'#3f3f46'); grip.addColorStop(1,'#09090b');
+    ctx.fillStyle = grip;
+    ctx.beginPath();
+    ctx.moveTo(-8,-34); ctx.lineTo(30,-30); ctx.lineTo(38,58); ctx.lineTo(4,66); ctx.lineTo(-12,8);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1.5;
+    for (let i=0;i<5;i++){ ctx.beginPath(); ctx.moveTo(-6, -14+i*15); ctx.lineTo(32, -18+i*15); ctx.stroke(); }
     ctx.restore();
-    ctx.fillStyle = '#fcd9b8';                                          // mão
-    ctx.beginPath(); ctx.ellipse(14, -16, 15, 21, .25, 0, 7); ctx.fill();
-    if (flash > .35) drawMuzzle(0, -168);
-  } else {
-    // escopeta: cano longo, tubo, pump que vai e volta na recarga, coronha
-    const pump = reloadP < 0 ? 0 : Math.sin(reloadP * Math.PI * 2) * 16;
-    ctx.fillStyle = metal;
-    ctx.beginPath(); ctx.roundRect(-11, -205, 22, 128, 8); ctx.fill();  // cano
-    ctx.fillStyle = '#0b1120'; ctx.fillRect(-11, -205, 22, 12);
-    ctx.fillStyle = '#e5e7eb'; ctx.fillRect(-2.5, -217, 5, 13);
-    ctx.fillStyle = '#1f2937'; ctx.fillRect(-8, -120, 16, 62);          // tubo do carregador
-    ctx.save(); ctx.translate(0, pump);
-    ctx.fillStyle = gripC;
-    ctx.beginPath(); ctx.roundRect(-17, -118, 34, 44, 10); ctx.fill();  // pump de madeira
-    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2;
-    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-16, -106 + i*12); ctx.lineTo(16, -106 + i*12); ctx.stroke(); }
-    ctx.restore();
+    fingers(22, -18, .20);
+    // armação e guarda-mato
     ctx.fillStyle = '#111827';
-    ctx.beginPath(); ctx.roundRect(-16, -66, 32, 34, 7); ctx.fill();    // caixa da culatra
-    ctx.save(); ctx.rotate(.34);
-    ctx.fillStyle = gripC;
-    ctx.beginPath(); ctx.roundRect(-14, -38, 30, 72, 10); ctx.fill();   // coronha
+    ctx.beginPath(); ctx.roundRect(-92, -58, 122, 30, 6); ctx.fill();
+    ctx.strokeStyle = '#030712'; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(-48, -22, 24, .15, Math.PI*1.12); ctx.stroke();
+    ctx.strokeStyle = '#374151'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(-38,-34); ctx.quadraticCurveTo(-30,-16,-40,-6); ctx.stroke();
+    // ferrolho serrilhado
+    ctx.save(); ctx.translate(rack, 0);
+    ctx.fillStyle = metal;
+    ctx.beginPath();
+    ctx.moveTo(-168,-96); ctx.lineTo(28,-100); ctx.lineTo(38,-88); ctx.lineTo(34,-58); ctx.lineTo(-158,-56); ctx.lineTo(-170,-72);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#020617'; ctx.fillRect(-172, -94, 10, 30);            // boca do cano
+    ctx.fillStyle = '#e5e7eb'; ctx.fillRect(-166, -112, 6, 15);            // mira dianteira
+    ctx.fillStyle = '#111827'; ctx.fillRect(16, -112, 18, 14);             // alça de mira
+    ctx.fillStyle = '#e5e7eb'; ctx.fillRect(23, -108, 4, 7);
+    ctx.fillStyle = '#030712'; ctx.beginPath(); ctx.roundRect(-62,-92,44,18,4); ctx.fill(); // janela de ejeção
+    ctx.fillStyle = '#d6a419'; ctx.fillRect(-58,-88,34,7);                 // cartucho visível
+    ctx.strokeStyle = 'rgba(2,6,23,.8)'; ctx.lineWidth = 3;
+    for (let i=0;i<6;i++){ ctx.beginPath(); ctx.moveTo(2+i*6,-96); ctx.lineTo(-4+i*6,-62); ctx.stroke(); }
+    for (let i=0;i<5;i++){ ctx.beginPath(); ctx.moveTo(-146+i*6,-94); ctx.lineTo(-152+i*6,-62); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = '700 10px system-ui,sans-serif';
+    ctx.fillText('FREY 9mm', -112, -68);
     ctx.restore();
-    ctx.fillStyle = '#fcd9b8';
-    ctx.beginPath(); ctx.ellipse(15, -22, 15, 20, .3, 0, 7); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(-18, -92 + pump, 12, 16, -.2, 0, 7); ctx.fill();
-    if (flash > .35) drawMuzzle(0, -223);
+    // polegar sobre a armação
+    ctx.save(); ctx.translate(18,-42); ctx.rotate(-.35);
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.roundRect(-42,-8,52,15,8); ctx.fill(); ctx.restore();
+    if (flash > .35) drawMuzzle(-186, -80);
+  } else {
+    const pump = reloadP < 0 ? 0 : Math.sin(reloadP * Math.PI * 2) * 30;
+    // coronha
+    ctx.fillStyle = wood;
+    ctx.beginPath();
+    ctx.moveTo(8,-58); ctx.lineTo(58,-44); ctx.lineTo(86,34); ctx.lineTo(52,52); ctx.lineTo(18,4); ctx.lineTo(-2,-30);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(69,26,3,.55)'; ctx.lineWidth = 2;
+    for (let i=0;i<4;i++){ ctx.beginPath(); ctx.moveTo(14,-34+i*18); ctx.quadraticCurveTo(48,-22+i*18,72,18+i*8); ctx.stroke(); }
+    fingers(30, -8, .28);
+    // caixa da culatra
+    ctx.fillStyle = metal;
+    ctx.beginPath(); ctx.roundRect(-58,-88,82,48,8); ctx.fill();
+    ctx.fillStyle = '#030712'; ctx.beginPath(); ctx.roundRect(-42,-80,38,18,4); ctx.fill();
+    ctx.fillStyle = '#d6a419'; ctx.fillRect(-36,-76,26,9);
+    ctx.strokeStyle = '#030712'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(-18,-28,20,.15,Math.PI*1.1); ctx.stroke();
+    // cano + tubo
+    ctx.fillStyle = metal;
+    ctx.beginPath(); ctx.roundRect(-248,-96,198,24,9); ctx.fill();
+    ctx.fillStyle = '#020617'; ctx.fillRect(-252,-94,10,20);
+    ctx.fillStyle = '#e5e7eb'; ctx.fillRect(-242,-108,6,13);
+    ctx.fillStyle = '#1f2937'; ctx.beginPath(); ctx.roundRect(-226,-66,172,15,7); ctx.fill();
+    // pump de madeira que corre na recarga
+    ctx.save(); ctx.translate(pump, 0);
+    ctx.fillStyle = wood;
+    ctx.beginPath(); ctx.roundRect(-196,-78,86,42,13); ctx.fill();
+    ctx.strokeStyle = 'rgba(69,26,3,.65)'; ctx.lineWidth = 3;
+    for (let i=0;i<6;i++){ ctx.beginPath(); ctx.moveTo(-184+i*14,-76); ctx.lineTo(-184+i*14,-38); ctx.stroke(); }
+    ctx.restore();
+    fingers(-142 + pump, -66, -.08);
+    if (flash > .35) drawMuzzle(-268, -84);
   }
   ctx.restore();
 
   if (reloadP >= 0) {
     ctx.font = '800 15px system-ui,sans-serif'; ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(2,6,23,.65)';
-    ctx.beginPath(); ctx.roundRect(W/2 - 86, H - 196, 172, 30, 15); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(W/2 - 86, H - 216, 172, 30, 15); ctx.fill();
     ctx.fillStyle = '#fbbf24';
-    ctx.fillText('RECARREGANDO…', W/2, H - 176);
-    ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(W/2 - 70, H - 162, 140, 5);
-    ctx.fillStyle = '#fbbf24'; ctx.fillRect(W/2 - 70, H - 162, 140 * reloadP, 5);
+    ctx.fillText('RECARREGANDO…', W/2, H - 196);
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(W/2 - 70, H - 182, 140, 5);
+    ctx.fillStyle = '#fbbf24'; ctx.fillRect(W/2 - 70, H - 182, 140 * reloadP, 5);
     ctx.textAlign = 'left';
   }
 }
