@@ -70,7 +70,7 @@
 <button class="b ingame" id="boxBtn" type="button">🎁 Abrir caixa · 300 pts</button>
 
 <div id="menu">
-  <h1>Monstros AR <small style="font-size:15px;color:#38bdf8">v8.3</small></h1>
+  <h1>Monstros AR <small style="font-size:15px;color:#38bdf8">v8.3.1</small></h1>
   <p class="sub">Ondas de monstros estilo COD Zombies: a cada 10 abates sobe a onda, os bichos ficam mais fortes e aparecem tipos novos. Junta pontos e abre a caixa misteriosa pra pegar arma foda — ou a cara do amigo kkkk.</p>
   <button id="host" type="button">Criar sala</button>
   <div class="row">ou entra numa sala</div>
@@ -627,7 +627,6 @@ $('boxBtn').onclick = () => {
   else if (hostConn && hostConn.open) hostConn.send({ box:1 });
 };
 $('reload').onclick = startReload;
-$('ctr').onclick = center;
 
 let pts = [];   // drones projetados no último frame (pra mira)
 function fire(){
