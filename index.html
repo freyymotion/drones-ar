@@ -146,7 +146,7 @@
 
 <div id="loading">MONSTROS AR<small>carregando o inferno…</small></div>
 <div id="menu">
-  <h1 class="logo">MONSTROS AR <small>v8.23</small></h1>
+  <h1 class="logo">MONSTROS AR <small>v8.24</small></h1>
   <nav id="doomMenu">
     <div class="panel" id="panelMain">
       <button id="solo" type="button" class="sel">Jogar Sozinho</button>
@@ -256,6 +256,39 @@ let perks = { vida:false, tiro:false, recarga:false };
 let maxHp = 100, gameOver = false;
 let best = { wave:0, score:0, kills:0 };
 try { best = JSON.parse(localStorage.getItem('monstros-recorde') || JSON.stringify(best)); } catch(e){}
+let meta = { coins:0, unlocks:{}, streak:0, lastDay:'', missions:{} };
+try { meta = Object.assign(meta, JSON.parse(localStorage.getItem('monstros-meta') || '{}')); } catch(e){}
+function saveMeta(){ try { localStorage.setItem('monstros-meta', JSON.stringify(meta)); } catch(e){} }
+const todayStr = () => new Date().toISOString().slice(0, 10);
+if (meta.lastDay !== todayStr()) {
+  const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  meta.streak = meta.lastDay === yesterday ? meta.streak + 1 : 1;
+  meta.lastDay = todayStr(); meta.missions = {}; saveMeta();
+}
+const MISSIONS = [
+  { id:'escopeta', nome:'Mata 8 de escopeta', alvo:8, premio:60 },
+  { id:'caixa', nome:'Abre 2 caixas misteriosas', alvo:2, premio:80 },
+  { id:'onda', nome:'Chega na onda 4', alvo:4, premio:100 },
+  { id:'granada', nome:'Mata 5 com granada/barril', alvo:5, premio:70 },
+  { id:'combo', nome:'Faz combo x4', alvo:4, premio:90 }
+];
+function missionProgress(id, inc){
+  const m = MISSIONS.find(x => x.id === id); if (!m) return;
+  const cur = meta.missions[id] || { n:0, done:false };
+  if (cur.done) return;
+  cur.n = id === 'onda' || id === 'combo' ? Math.max(cur.n, inc) : cur.n + inc;
+  if (cur.n >= m.alvo) {
+    cur.done = true; meta.coins += m.premio;
+    toast = '🎯 Missão completa: ' + m.nome + ' (+' + m.premio + ' 🪙)'; toastUntil = now() + 3500;
+  }
+  meta.missions[id] = cur; saveMeta();
+}
+const UNLOCKS = {
+  metralhadora:{ nome:'Começar com metralhadora', preco:300 },
+  vida:{ nome:'Perk de vida grátis', preco:400 },
+  granadas:{ nome:'Começar com 6 granadas', preco:250 },
+  mira:{ nome:'Mira dourada', preco:200 }
+};
 let ranking = [];
 try { ranking = JSON.parse(localStorage.getItem('monstros-ranking') || '[]'); } catch(e){}
 let challenge = null;
@@ -271,12 +304,18 @@ function saveRanking(){
   try { localStorage.setItem('monstros-ranking', JSON.stringify(ranking)); } catch(e){}
 }
 function renderRank(){
+  const shop = '<p><b>🪙 ' + meta.coins + ' moedas</b> · 🔥 sequência de ' + meta.streak + ' dia(s)</p>' +
+    MISSIONS.map(m => { const c = meta.missions[m.id] || { n:0, done:false };
+      return '<p>' + (c.done ? '✅' : '🎯') + ' ' + m.nome + ' (' + Math.min(c.n, m.alvo) + '/' + m.alvo + ') +' + m.premio + '🪙</p>'; }).join('') +
+    Object.keys(UNLOCKS).map(k => '<p><button type="button" data-unlock="' + k + '"' +
+      (meta.unlocks[k] || meta.coins < UNLOCKS[k].preco ? ' disabled' : '') + ' style="font-size:15px;padding:6px 12px">' +
+      (meta.unlocks[k] ? '✅ ' : '🔓 ') + UNLOCKS[k].nome + ' · ' + UNLOCKS[k].preco + '🪙</button></p>').join('');
   const el = $('rankList');
   const medals = ['🥇','🥈','🥉'];
   el.innerHTML = '<p><b>🏆 TEUS MELHORES</b></p>' + (ranking.length
     ? ranking.map((r, i) => '<p>' + (medals[i] || (i + 1) + 'º') + ' <b>' + r.score + ' pts</b> · onda ' + r.wave + ' · ' + r.kills + ' abates · ' + r.date + '</p>').join('')
     : '<p>Nenhuma partida ainda. Joga aí!</p>') +
-    (challenge ? '<p>⚔ Desafio recebido: <b>' + challenge.score + ' pts</b> (onda ' + challenge.wave + '). Bate esse!</p>' : '');
+    shop + (challenge ? '<p>⚔ Desafio recebido: <b>' + challenge.score + ' pts</b> (onda ' + challenge.wave + '). Bate esse!</p>' : '');
 }
 $('shareRecord').onclick = async () => {
   const link = location.origin + location.pathname + '?desafio=' + best.score + '-' + best.wave + '-' + best.kills;
@@ -395,6 +434,14 @@ $('goMulti').onclick = () => showPanel('panelMulti');
 $('goMusic').onclick = () => showPanel('panelMusic');
 $('goCredits').onclick = () => showPanel('panelCredits');
 $('goRank').onclick = () => { renderRank(); showPanel('panelRank'); };
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-unlock]');
+  if (!b) return;
+  const k = b.dataset.unlock;
+  if (!meta.unlocks[k] && meta.coins >= UNLOCKS[k].preco) {
+    meta.coins -= UNLOCKS[k].preco; meta.unlocks[k] = true; saveMeta(); renderRank();
+  }
+});
 document.querySelectorAll('#doomMenu .back').forEach(b => { b.onclick = () => showPanel('panelMain'); });
 document.querySelectorAll('#doomMenu button').forEach(b => {
   const sel = () => {
@@ -549,7 +596,7 @@ function hurtPlayer(target, dmg, t){
     if (me.hp <= 0) return;
     me.hp = Math.max(0, me.hp - dmg); me.lastHurt = t; shake = Math.min(16, shake + 8);
     navigator.vibrate && navigator.vibrate(120);
-    if (me.hp <= 0) { me.deadUntil = t + 3000; if (mode === 'solo') { gameOver = true; saveBest(); saveRanking(); } }
+    if (me.hp <= 0) { me.deadUntil = t + 3000; if (mode === 'solo') { gameOver = true; saveBest(); saveRanking(); meta.coins += Math.floor(score / 10) + wave() * 5; saveMeta(); } }
   }
 }
 function guestCollectDrops(){
@@ -569,6 +616,7 @@ function applyDrop(kind){
   else if (kind === 'dano') { powerUntil.dano = now() + 30000; toast = '💥 DANO DOBRADO 30s'; }
   else if (kind === 'instakill') { powerUntil.instakill = now() + 20000; toast = '☠ INSTAKILL 20s'; }
   else if (kind === 'granada') { grenades += 2; toast = '💣 +2 granadas'; updateArsenalBtns(); }
+  else if (kind === 'lendario') { me.hp = maxHp; if (!owned.includes(5)) owned.push(5); gi = 5; ammo[5] = GUNS[5].mag; updateGunBtn(); toast = '🌟 LENDÁRIO! BFG + vida cheia!'; shake = Math.min(16, shake + 8); }
 }
 function collectDrops(t){
   drops = drops.filter(d => t < d.until);
@@ -594,6 +642,7 @@ function stepSim(dt, t){
   if (waveState.interUntil && t >= waveState.interUntil) {
     waveState.w++; waveState.interUntil = 0;
     toast = '🌊 Onda ' + waveState.w + ' · ' + climaAtual(); toastUntil = t + 4000;
+    missionProgress('onda', waveState.w);
     waveState.killed = 0;
     waveState.quota = 8 + waveState.w * 2;     // onda 2 = 12, onda 3 = 14...
     broadcast();
@@ -719,6 +768,7 @@ function openBoxFor(conn, px, pz){
   if (!box.until || t >= box.until || t < box.animUntil) return;
   if (Math.hypot(px - box.x, pz - box.z) > 5.5 || score < 300) return;
   score -= 300;
+  missionProgress('caixa', 1);
   box.result = boxRoll();
   box.animUntil = t + 3400;
   box.until = Math.max(box.until, t + 5000);
@@ -799,11 +849,12 @@ function applyHit(id, dmg, shooter){
     killed = true;
     drones.splice(drones.indexOf(q), 1);
     kills++; waveState.killed++;
-    if (shooter) friendKills++; else myKills++;
+    if (shooter) friendKills++; else { myKills++; if (gi === 1) missionProgress('escopeta', 1); }
+    missionProgress('combo', combo);
     combo = now() <= comboUntil ? Math.min(combo + 1, 5) : 1;
     comboUntil = now() + 3000;
     score += (TYPES[q.t] ? TYPES[q.t].pts : 10) * combo;
-    if (Math.random() < .22) drops.push({ id:dropId++, kind:['vida','municao','dano','instakill','granada'][Math.floor(Math.random()*5)], x:q.x, z:q.z, until:now() + 25000 });
+    if (Math.random() < .22) drops.push({ id:dropId++, kind:Math.random() < .04 ? 'lendario' : ['vida','municao','dano','instakill','granada'][Math.floor(Math.random()*5)], x:q.x, z:q.z, until:now() + 25000 });
     ensureDrones();
   }
   monsterSfx(q.t, killed, q.x, q.z);
@@ -847,7 +898,9 @@ function resetRun(){
   me = { x:0, z:0, hp:100, deadUntil:0, lastHurt:-9999 };
   combo = 0; comboUntil = 0; nid = 1; status = '';
   ammo = GUNS.map(g => g.mag); owned = [0, 1]; reloading = -1; gi = 0; lastWave = 1; waveState = { w:1, interUntil:0, quota:10, killed:0 }; boxReset();
-  drops = []; grenades = 3; projectiles = []; powerUntil = { dano:0, instakill:0 }; updateArsenalBtns(); perks = { vida:false, tiro:false, recarga:false }; maxHp = 100; gameOver = false; blood.length = 0; corpses.length = 0;
+  drops = []; grenades = meta.unlocks.granadas ? 6 : 3;
+  if (meta.unlocks.metralhadora && !owned.includes(2)) owned.push(2);
+  if (meta.unlocks.vida) { perks.vida = true; maxHp = 150; me.hp = 150; } projectiles = []; powerUntil = { dano:0, instakill:0 }; updateArsenalBtns(); perks = { vida:false, tiro:false, recarga:false }; maxHp = 100; gameOver = false; blood.length = 0; corpses.length = 0;
   dragYaw = 0; dragPitch = 0; updateGunBtn();
 }
 function go(){
@@ -1988,7 +2041,7 @@ function draw(){
     const bob = Math.sin(t / 280 + d.id) * 4;
     ctx.font = Math.max(18, Math.min(40, f * .55 / pr.fd)) + 'px system-ui,sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText({ vida:'❤', municao:'🔫', dano:'💥', instakill:'☠', granada:'💣' }[d.kind] || '❤', pr.px, pr.groundY - 14 + bob);
+    ctx.fillText({ vida:'❤', municao:'🔫', dano:'💥', instakill:'☠', granada:'💣', lendario:'🌟' }[d.kind] || '❤', pr.px, pr.groundY - 14 + bob);
     ctx.textAlign = 'left';
   }
   // cadáveres caindo + sangue
@@ -2170,7 +2223,7 @@ function draw(){
     ctx.textAlign = 'left';
   }
   // mira
-  ctx.strokeStyle = flash > .1 ? '#facc15' : '#fff';
+  ctx.strokeStyle = flash > .1 || meta.unlocks.mira ? '#facc15' : '#fff';
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(W/2, H/2, f * GUNS[gi].r, 0, 7); ctx.stroke();
   ctx.beginPath();
